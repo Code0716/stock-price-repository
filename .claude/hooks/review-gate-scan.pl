@@ -32,7 +32,7 @@ if ($mode eq 'dir') {
   # （`git commit && cd /tmp` を誤って /tmp 判定しない）。マッチ末尾までは残すので `git -C dir commit` の -C は有効
   # 「コマンド位置」にあるものだけを対象にする（`echo git commit` の文字列に反応しない）
   my $CMDPOS = qr/(?:^|[;&|(`!{]|\$\(|-c\s|\b(?:command|exec|xargs|env|sudo|time|nohup|nice|then|do|else)\s|[A-Za-z_]\w*=\S+\s)\s*/m;
-  if ($s =~ /$CMDPOS(?:\bgit(?:\s+(?:-C\s+$ARG|-c\s+$ARG|--[^\s;&|]+|-[^\s;&|]+))*\s+commit\b|\bgh(?:\s+(?:-R\s+$ARG|-[^\s;&|]+))*\s+pr\s+create\b)/m) {
+  if ($s =~ /$CMDPOS(?:\bgit(?:\s+(?:-C\s+$ARG|-c\s+$ARG|--[^\s;&|]+|-[^\s;&|]+))*\s+commit(?=[\s;&|)]|$)|\bgh(?:\s+(?:-R\s+$ARG|-[^\s;&|]+))*\s+pr\s+create(?=[\s;&|)]|$))/m) {   # review-gate.sh の `commit( |$)` と同じ境界（commit-graph 等に一致させない）
     $s = substr($s, 0, $+[0]);
   }
   my (@cds, $cc);

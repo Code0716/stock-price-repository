@@ -56,8 +56,11 @@ input=$(cat)
 [ -z "$input" ] && exit 0
 # 依存コマンドが無い場合、git/gh を含まない無関係なBash呼び出しまで止めないよう素通しにする
 command -v jq >/dev/null 2>&1 || {
-  # 生JSON上の改行は文字列 \n なので、\n \t \r を空白に直してから単語境界で判定する（複数行コマンドの見落とし防止）
-  printf '%s' "$input" | sed 's/\\[ntr]/ /g' | grep -Eq '(^|[^A-Za-z0-9_])(git|gh)([^A-Za-z0-9_]|$)' || exit 0
+  # jq が無い場合は "command" の値だけを取り出して判定する（cwd や transcript_path 中の `/git/` 等で全 Bash を拒否しない）。
+  # 取り出せなければ入力全体で判定（fail closed 側）。生JSON上の改行は文字列 \n なので、\n \t \r は空白に直す
+  raw=$(printf '%s' "$input" | sed -nE 's/.*"command" *: *"(([^"\\]|\\.)*)".*/\1/p' | head -1)
+  [ -z "$raw" ] && raw="$input"
+  printf '%s' "$raw" | sed 's/\\[ntr]/ /g' | grep -Eq '(^|[^A-Za-z0-9_])(git|gh)([^A-Za-z0-9_]|$)' || exit 0
   deny "jq が無いためレビューゲートを評価できません。jq をインストールしてください。"
 }
 cmd=$(printf '%s' "$input" | jq -r '.tool_input.command // empty' 2>/dev/null)
@@ -82,8 +85,10 @@ fi
 PRE='(^|[;&|(`!]|\$\(|command +|exec +|xargs +|-c +|env +|sudo +|time +|nohup +|nice +|then +|do +|else +|[A-Za-z_][A-Za-z0-9_]*=[^ ]+ +) *'
 GITOPT='( +(-C +[^ ]+|-[^ ]+|[^ -][^ ]*=[^ ]*))*'
 kind=""; has_commit=0; has_pr=0
-echo "$scan" | grep -Eq "${PRE}git${GITOPT} +commit( |\$)" && { kind=commit; has_commit=1; }
-echo "$scan" | grep -Eq "${PRE}gh( +(-R +[^ ]+|-[^ ]+))* +pr +create( |\$)" && { kind=pr; has_pr=1; }
+# サブコマンド直後の境界は「英数字・_・- 以外か行末」（`git commit;git push` / `commit-graph` の両方を正しく扱う。review-gate-scan.pl と同じ境界）
+B='([^A-Za-z0-9_-]|$)'
+echo "$scan" | grep -Eq "${PRE}git${GITOPT} +commit${B}" && { kind=commit; has_commit=1; }
+echo "$scan" | grep -Eq "${PRE}gh( +(-R +[^ ]+|-[^ ]+))* +pr +create${B}" && { kind=pr; has_pr=1; }
 [ -z "$kind" ] && exit 0
 # commit と PR作成の連結は、PR判定時点で新コミットが存在しないため分離させる
 [ "$has_commit$has_pr" = 11 ] && \
@@ -91,7 +96,7 @@ echo "$scan" | grep -Eq "${PRE}gh( +(-R +[^ ]+|-[^ ]+))* +pr +create( |\$)" && {
 
 if [ "$kind" = commit ]; then
   # add と commit の連結は、フック時点のdiffが実際とズレるので分離させる
-  echo "$scan" | grep -Eq "${PRE}git${GITOPT} +(add|stage)( |\$)" && \
+  echo "$scan" | grep -Eq "${PRE}git${GITOPT} +(add|stage)${B}" && \
     deny "git add と git commit を同一コマンドに連結しないでください。add を先に実行し、review-gate skill でレビュー後に commit してください。"
   # オプション判定は `git ... commit` と同じコマンド区間だけを見る（ls -la 等の無関係な -a を拾わない）
   seg=$(echo "$scan" | grep -Eo "git${GITOPT} +commit[^;&|]*" | head -1)

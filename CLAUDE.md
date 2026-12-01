@@ -312,3 +312,18 @@ git pull origin main
 - CI がすべてグリーンになるまでマージしない
 - マージ後は必ず `git pull origin main` でローカル main を最新化する
 - feature ブランチはマージ後に削除する（`--delete-branch` オプション）
+
+### commit / PR 作成前の AI レビューゲート（review-gate）
+
+Claude Code 経由の `git commit` / `gh pr create` は、レビュー済みの印が無いとフック（`.claude/hooks/review-gate.sh`）が拒否する。手順は `.claude/skills/review-gate/SKILL.md`。
+
+1. 変更を `git add`（`git add` と `git commit` は同一コマンドに連結しない）
+2. `/code-review` を実行し、important 指摘を解消（修正したら再 `git add` して再レビュー）
+3. 印を付ける（種別は実際の commit に合わせる: `commit` / `commit-all`（`-a` 時）/ `pr`）:
+   `bash "$CLAUDE_PROJECT_DIR"/.claude/hooks/review-gate.sh mark commit`
+   — Claude 自身による `mark` は権限判定で拒否されることがあるため、その場合はユーザーが `!` 付きで実行する
+4. `git commit` / `gh pr create` を実行
+
+- 「Claude がレビューを忘れること」を防ぐソフトゲート。意図的な迂回の完全防止ではなく、既知の限界は SKILL.md に記載
+- ユーザーが端末から直接実行する git / gh は対象外
+- 初回起動時にプロジェクトフックの信頼確認が出る場合がある

@@ -28,14 +28,22 @@ if ($mode eq 'dir') {
     $t;
   };
   my $ARG = qr/\x01\d+\x01|[^\s;&|\x01]+/;
-  my ($cd, $cc);
-  while ($s =~ /(?:^|[;&|(])\s*cd\s+(?:--\s+)?($ARG)/gm) { $cd = $unq->($1); }
+  # 対象コマンド(git commit / gh pr create)より後ろの cd は実行前の作業ディレクトリに影響しないので無視する
+  # （`git commit && cd /tmp` を誤って /tmp 判定しない）。マッチ末尾までは残すので `git -C dir commit` の -C は有効
+  # 「コマンド位置」にあるものだけを対象にする（`echo git commit` の文字列に反応しない）
+  my $CMDPOS = qr/(?:^|[;&|(`!{]|\$\(|-c\s|\b(?:command|exec|xargs|env|sudo|time|nohup|nice|then|do|else)\s|[A-Za-z_]\w*=\S+\s)\s*/m;
+  if ($s =~ /$CMDPOS(?:\bgit(?:\s+(?:-C\s+$ARG|-c\s+$ARG|--[^\s;&|]+|-[^\s;&|]+))*\s+commit\b|\bgh(?:\s+(?:-R\s+$ARG|-[^\s;&|]+))*\s+pr\s+create\b)/m) {
+    $s = substr($s, 0, $+[0]);
+  }
+  my (@cds, $cc);
+  # cd は出現順にすべて返す（シェル側で順に適用し、相対パスや $PWD を直前の cd 基準で解決する）
+  while ($s =~ /(?:^|[;&|(])\s*cd\s+(?:--\s+)?($ARG)/gm) { push @cds, $unq->($1); }
   # git -C はサブコマンドより前のオプション列にあるものだけ（git commit -C HEAD は対象外）
   while ($s =~ /\bgit((?:\s+(?:-C\s+$ARG|-c\s+$ARG|--[^\s;&|]+|-[^\s;&|]+))*)/g) {
     my $opts = $1;
     while ($opts =~ /-C\s+($ARG)/g) { $cc = $unq->($1); }
   }
-  print "cd:$cd\n" if defined $cd;
+  print "cd:$_\n" for @cds;
   print "C:$cc\n"  if defined $cc;
 } elsif ($mode eq 'wrap') {
   $s =~ tr/"'/  /;

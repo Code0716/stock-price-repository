@@ -18,7 +18,13 @@ diff_hash() { # $1=commit|commit-all|pr
       else out=$(git diff 4b825dc642cb6eb9a060e54bf8d69288fbee4904) || return 1; fi ;;
     pr)
       base=$(git symbolic-ref -q --short refs/remotes/origin/HEAD 2>/dev/null || echo origin/main)
-      [ -n "$PR_BASE" ] && base="origin/$PR_BASE"   # gh pr create --base/-B 指定を反映
+      if [ -n "$PR_BASE" ]; then   # gh pr create --base/-B 指定を反映
+        base="origin/$PR_BASE"
+        # origin/ 付き指定(origin/main)は、同名ブランチ origin/origin/main が実在しない場合のみ origin/ を剥がす
+        if [ "${PR_BASE#origin/}" != "$PR_BASE" ] && ! git rev-parse -q --verify "refs/remotes/$base" >/dev/null 2>&1; then
+          base="origin/${PR_BASE#origin/}"
+        fi
+      fi
       mb=$(git merge-base "$base" HEAD 2>/dev/null) || return 1
       out=$(git diff "$mb"..HEAD) || return 1 ;;
     *) return 1 ;;
@@ -50,14 +56,15 @@ input=$(cat)
 [ -z "$input" ] && exit 0
 # 依存コマンドが無い場合、git/gh を含まない無関係なBash呼び出しまで止めないよう素通しにする
 command -v jq >/dev/null 2>&1 || {
-  printf '%s' "$input" | grep -Eq 'git|gh' || exit 0
+  # 生JSON上の改行は文字列 \n なので、\n \t \r を空白に直してから単語境界で判定する（複数行コマンドの見落とし防止）
+  printf '%s' "$input" | sed 's/\\[ntr]/ /g' | grep -Eq '(^|[^A-Za-z0-9_])(git|gh)([^A-Za-z0-9_]|$)' || exit 0
   deny "jq が無いためレビューゲートを評価できません。jq をインストールしてください。"
 }
 cmd=$(printf '%s' "$input" | jq -r '.tool_input.command // empty' 2>/dev/null)
 [ -z "$cmd" ] && exit 0
 
 command -v perl >/dev/null 2>&1 || {
-  printf '%s' "$cmd" | grep -Eq 'git|gh' || exit 0
+  printf '%s' "$cmd" | grep -Eq '(^|[^A-Za-z0-9_])(git|gh)([^A-Za-z0-9_]|$)' || exit 0
   deny "perl が無いためレビューゲートを評価できません。"
 }
 SCAN_PL="$(dirname "$0")/review-gate-scan.pl"
@@ -101,6 +108,9 @@ moved=""
 while IFS= read -r line; do
   [ -z "$line" ] && continue
   dir="${line#*:}"; dir="${dir/#\~/$HOME}"
+  # 解決できるのは $HOME / ${HOME} / $PWD / ${PWD} のみ（変数名の途中は置換しない: $HOME_X は未解決）。
+  # $PWD は直前までの cd を適用した現在のディレクトリ基準。それ以外の変数・コマンド置換は cd 失敗で deny(fail closed)
+  dir=$(printf '%s' "$dir" | H="$HOME" P="$PWD" perl -pe 's/\$\{HOME\}/$ENV{H}/g; s/\$HOME(?![A-Za-z0-9_])/$ENV{H}/g; s/\$\{PWD\}/$ENV{P}/g; s/\$PWD(?![A-Za-z0-9_])/$ENV{P}/g')
   cd "$dir" 2>/dev/null || deny "対象ディレクトリ($dir)に入れず、レビュー対象を特定できません。"
   moved=1
 done <<< "$dirs"

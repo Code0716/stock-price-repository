@@ -7,15 +7,15 @@ EMPTY_HASH="e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
 
 state_dir() { echo "$(cd "$(git rev-parse --git-common-dir)" && pwd)/review-gate"; }
 
-# 失敗(base不明など)は非0を返す。パイプ内returnで握り潰されないよう先に変数へ取る。
-diff_hash() { # $1=commit|commit-all|pr
-  local out base mb
+# 対象diffの git diff 引数を DIFF_ARGS に設定する。失敗(base不明など)は非0を返す。
+diff_args() { # $1=commit|commit-all|pr
+  local base mb
   case "$1" in
-    commit)     out=$(git diff --cached) || return 1 ;;
+    commit)     DIFF_ARGS=(--cached) ;;
     commit-all)
       # 初回コミット(HEADなし)は空treeとの差分
-      if git rev-parse -q --verify HEAD >/dev/null 2>&1; then out=$(git diff HEAD) || return 1
-      else out=$(git diff 4b825dc642cb6eb9a060e54bf8d69288fbee4904) || return 1; fi ;;
+      if git rev-parse -q --verify HEAD >/dev/null 2>&1; then DIFF_ARGS=(HEAD)
+      else DIFF_ARGS=(4b825dc642cb6eb9a060e54bf8d69288fbee4904); fi ;;
     pr)
       base=$(git symbolic-ref -q --short refs/remotes/origin/HEAD 2>/dev/null || echo origin/main)
       if [ -n "$PR_BASE" ]; then   # gh pr create --base/-B 指定を反映
@@ -26,18 +26,105 @@ diff_hash() { # $1=commit|commit-all|pr
         fi
       fi
       mb=$(git merge-base "$base" HEAD 2>/dev/null) || return 1
-      out=$(git diff "$mb"..HEAD) || return 1 ;;
+      DIFF_ARGS=("$mb"..HEAD) ;;
     *) return 1 ;;
   esac
+}
+
+# 失敗(base不明など)は非0を返す。パイプ内returnで握り潰されないよう先に変数へ取る。
+diff_hash() { # $1=commit|commit-all|pr
+  local out
+  diff_args "$1" || return 1
+  out=$(git diff "${DIFF_ARGS[@]}") || return 1
   printf '%s' "$out" | shasum -a 256 | cut -d' ' -f1
 }
 
+# レビュー記録(JSONL)。印と同じく .git 配下に置き、コミット対象外
+log_file() { echo "$(state_dir)/log.jsonl"; }
+
 # --- skill 用サブコマンド ---
 if [ "$1" = "hash" ] || [ "$1" = "mark" ]; then
-  h=$(diff_hash "${2:-commit}") || { echo "diff取得に失敗(baseブランチ不明?)。git fetch origin を試してください" >&2; exit 1; }
-  if [ "$1" = "hash" ]; then echo "$h"; else
-    d=$(state_dir); mkdir -p "$d"; date +%FT%T > "$d/$h"; echo "marked $h"
+  sub=$1; kind=${2:-commit}
+  usage() { echo "使い方: review-gate.sh $sub <commit|commit-all|pr> [--findings N --important N --fixed N --dismissed N --rounds N]" >&2; exit 1; }
+  case "$kind" in commit|commit-all|pr) ;; *) usage ;; esac
+  [ $# -ge 2 ] && shift 2 || shift $#
+  findings=""; important=""; fixed=""; dismissed=""; rounds=""
+  while [ $# -gt 0 ]; do
+    case "$1" in
+      --findings|--important|--fixed|--dismissed|--rounds)
+        { [ $# -ge 2 ] && [[ "$2" =~ ^[0-9]+$ ]]; } || { echo "$1 には0以上の整数を指定してください" >&2; exit 1; }
+        printf -v "${1#--}" '%s' "$((10#$2))"; shift 2 ;;
+      *) usage ;;
+    esac
+  done
+  if [ "$sub" = mark ]; then
+    # 件数の整合性チェック: 全指摘を「修正」か「見送り(誤検知・対応不要)」に振り分けてから印を付ける
+    if [ -n "$findings" ]; then
+      important=${important:-0}; fixed=${fixed:-0}; dismissed=${dismissed:-0}; rounds=${rounds:-1}
+      [ "$important" -le "$findings" ] || { echo "--important($important) が --findings($findings) を超えています" >&2; exit 1; }
+      [ $((fixed + dismissed)) -eq "$findings" ] || { echo "--fixed($fixed) + --dismissed($dismissed) が --findings($findings) と一致しません。未対応の指摘を残したまま印は付けられません" >&2; exit 1; }
+      [ "$rounds" -ge 1 ] || { echo "--rounds は1以上を指定してください" >&2; exit 1; }
+    elif [ -n "$important$fixed$dismissed$rounds" ]; then
+      echo "件数を記録する場合は --findings も指定してください" >&2; exit 1
+    else
+      echo "注意: 件数(--findings 等)が未指定のため、レビュー記録は件数なしで残します" >&2
+    fi
   fi
+  h=$(diff_hash "$kind") || { echo "diff取得に失敗(baseブランチ不明?)。git fetch origin を試してください" >&2; exit 1; }
+  if [ "$sub" = "hash" ]; then echo "$h"; exit 0; fi
+  d=$(state_dir); mkdir -p "$d"; date +%FT%T > "$d/$h"
+  if command -v jq >/dev/null 2>&1; then
+    diff_args "$kind"
+    read -r nfiles nadd ndel < <(git diff --numstat "${DIFF_ARGS[@]}" | awk '{f++; if ($1 != "-") {a += $1; d += $2}} END {printf "%d %d %d\n", f, a, d}')
+    jq -cn --arg ts "$(date +%FT%T%z)" --arg kind "$kind" --arg hash "$h" \
+      --arg branch "$(git rev-parse --abbrev-ref HEAD 2>/dev/null)" \
+      --argjson files "${nfiles:-0}" --argjson added "${nadd:-0}" --argjson deleted "${ndel:-0}" \
+      --arg findings "$findings" --arg important "$important" --arg fixed "$fixed" \
+      --arg dismissed "$dismissed" --arg rounds "$rounds" '
+      def num: if . == "" then null else tonumber end;
+      {ts: $ts, kind: $kind, hash: $hash, branch: $branch,
+       files: $files, added: $added, deleted: $deleted,
+       findings: ($findings | num), important: ($important | num), fixed: ($fixed | num),
+       dismissed: ($dismissed | num), rounds: ($rounds | num)}' >> "$(log_file)" \
+      || echo "注意: レビュー記録の書き込みに失敗しました(印は付与済み)" >&2
+  else
+    echo "注意: jq が無いためレビュー記録は残しません(印は付与済み)" >&2
+  fi
+  echo "marked $h"
+  exit 0
+fi
+
+# レビュー記録の集計: review-gate.sh stats [YYYY-MM-DD(この日以降)]
+if [ "$1" = "stats" ]; then
+  command -v jq >/dev/null 2>&1 || { echo "stats には jq が必要です" >&2; exit 1; }
+  git rev-parse --git-dir >/dev/null 2>&1 || { echo "git リポジトリ内で実行してください" >&2; exit 1; }
+  since=${2:-}
+  if [ -n "$since" ] && ! [[ "$since" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}$ ]]; then
+    echo "日付は YYYY-MM-DD で指定してください" >&2; exit 1
+  fi
+  f=$(log_file)
+  [ -s "$f" ] || { echo "レビュー記録がまだありません($f)"; exit 0; }
+  jq -rs --arg since "$since" '
+    def pct(a; b): if b == 0 then "-" else "\((a * 1000 / b | round) / 10)%" end;
+    def avg(a; b): if b == 0 then "-" else "\((a * 10 / b | round) / 10)" end;
+    def total(f): map(f // 0) | add // 0;
+    # 同じ diff・同じ種別に印を付け直した場合は最後の記録だけを数える
+    (group_by([.hash, .kind]) | map(last) | sort_by(.ts))
+    | map(select($since == "" or .ts[0:10] >= $since)) as $all
+    | ($all | map(select(.findings != null))) as $r
+    | ($r | total(.findings)) as $fd
+    | if ($all | length) == 0 then "対象期間のレビュー記録はありません"
+      else
+      [ "期間: \($all[0].ts[0:10]) 〜 \($all[-1].ts[0:10])",
+        "レビュー: \($all | length) 件（commit \($all | map(select(.kind != "pr")) | length) / pr \($all | map(select(.kind == "pr")) | length)、件数記録あり \($r | length) 件）",
+        "ラウンド: 合計 \($r | total(.rounds))（平均 \(avg($r | total(.rounds); $r | length)) 回/件）",
+        "指摘: 合計 \($fd)（important \($r | total(.important))、1件あたり平均 \(avg($fd; $r | length))）",
+        "  修正: \($r | total(.fixed))（採用率 \(pct($r | total(.fixed); $fd))）",
+        "  見送り(誤検知・対応不要): \($r | total(.dismissed))（\(pct($r | total(.dismissed); $fd))）",
+        "指摘ゼロで通過: \($r | map(select(.findings == 0)) | length) 件",
+        "対象diff: 平均 \(avg($all | total(.files); $all | length)) ファイル、+\(avg($all | total(.added); $all | length)) / -\(avg($all | total(.deleted); $all | length)) 行"
+      ] | join("\n")
+      end' "$f"
   exit 0
 fi
 
@@ -82,14 +169,15 @@ if printf '%s' "$scan" | grep -Eq '(^|[;&|( ])(bash|sh|zsh)( +-[a-zA-Z]+)* +-[a-
   wrapped=1
 fi
 
-PRE='(^|[;&|(`!]|\$\(|command +|exec +|xargs +|-c +|env +|sudo +|time +|nohup +|nice +|then +|do +|else +|[A-Za-z_][A-Za-z0-9_]*=[^ ]+ +) *'
+PRE='(^|[;&|(`!]|\$\(|command +|exec +|xargs +|(bash|sh|zsh)( +-[a-zA-Z]+)* +-[a-zA-Z]*c +|env +|sudo +|time +|nohup +|nice +|then +|do +|else +|[A-Za-z_][A-Za-z0-9_]*=[^ ]+ +) *'
 GITOPT='( +(-C +[^ ]+|-[^ ]+|[^ -][^ ]*=[^ ]*))*'
-kind=""; has_commit=0; has_pr=0
+kind=""; has_commit=0; has_pr=0; has_push=0
 # サブコマンド直後の境界は「英数字・_・- 以外か行末」（`git commit;git push` / `commit-graph` の両方を正しく扱う。review-gate-scan.pl と同じ境界）
 B='([^A-Za-z0-9_-]|$)'
 echo "$scan" | grep -Eq "${PRE}git${GITOPT} +commit${B}" && { kind=commit; has_commit=1; }
 echo "$scan" | grep -Eq "${PRE}gh( +(-R +[^ ]+|-[^ ]+))* +pr +create${B}" && { kind=pr; has_pr=1; }
-[ -z "$kind" ] && exit 0
+echo "$scan" | grep -Eq "${PRE}git${GITOPT} +push${B}" && has_push=1
+[ -z "$kind" ] && [ "$has_push" = 0 ] && exit 0
 # commit と PR作成の連結は、PR判定時点で新コミットが存在しないため分離させる
 [ "$has_commit$has_pr" = 11 ] && \
   deny "git commit と gh pr create を同一コマンドに連結しないでください。commit を先に実行し、PR 用に再度レビューしてから gh pr create してください。"
@@ -105,20 +193,47 @@ if [ "$kind" = commit ]; then
   echo "$seg" | grep -Eq ' (-[a-zA-Z]*a[a-zA-Z]*|--all)( |$)' && kind=commit-all
 fi
 
-# 実行ディレクトリ: `cd <dir>` と `git -C <dir>` を反映（引用符・空白入りパス対応）。入れなければ fail closed
+# 実行ディレクトリ: `cd <dir>` と `git -C <dir>` を反映（引用符・空白入りパス対応）。
 # bash -c "cd X && git commit" のようなラッパー内の cd も拾うため、ラッパー時は引用符を空白化済みの $scan から抽出する
-if [ -n "$wrapped" ]; then dirs=$(printf '%s\n' "$scan" | perl "$SCAN_PL" dir); else dirs=$(printf '%s\n' "$cmd" | perl "$SCAN_PL" dir); fi \
-  || deny "コマンドの解析に失敗しました。"
-moved=""
-while IFS= read -r line; do
-  [ -z "$line" ] && continue
-  dir="${line#*:}"; dir="${dir/#\~/$HOME}"
-  # 解決できるのは $HOME / ${HOME} / $PWD / ${PWD} のみ（変数名の途中は置換しない: $HOME_X は未解決）。
-  # $PWD は直前までの cd を適用した現在のディレクトリ基準。それ以外の変数・コマンド置換は cd 失敗で deny(fail closed)
-  dir=$(printf '%s' "$dir" | H="$HOME" P="$PWD" perl -pe 's/\$\{HOME\}/$ENV{H}/g; s/\$HOME(?![A-Za-z0-9_])/$ENV{H}/g; s/\$\{PWD\}/$ENV{P}/g; s/\$PWD(?![A-Za-z0-9_])/$ENV{P}/g')
-  cd "$dir" 2>/dev/null || deny "対象ディレクトリ($dir)に入れず、レビュー対象を特定できません。"
-  moved=1
-done <<< "$dirs"
+scan_dirs() { # $1=dir|dirpush
+  if [ -n "$wrapped" ]; then printf '%s\n' "$scan" | perl "$SCAN_PL" "$1"; else printf '%s\n' "$cmd" | perl "$SCAN_PL" "$1"; fi
+}
+# scan_dirs の出力を順に cd する。入れなければ 1 を返す（入れなかったパスは $dir に残る）
+apply_dirs() {
+  local line
+  moved=""
+  while IFS= read -r line; do
+    [ -z "$line" ] && continue
+    dir="${line#*:}"; dir="${dir/#\~/$HOME}"
+    # 解決できるのは $HOME / ${HOME} / $PWD / ${PWD} のみ（変数名の途中は置換しない: $HOME_X は未解決）。
+    # $PWD は直前までの cd を適用した現在のディレクトリ基準。それ以外の変数・コマンド置換は cd 失敗扱い
+    dir=$(printf '%s' "$dir" | H="$HOME" P="$PWD" perl -pe 's/\$\{HOME\}/$ENV{H}/g; s/\$HOME(?![A-Za-z0-9_])/$ENV{H}/g; s/\$\{PWD\}/$ENV{P}/g; s/\$PWD(?![A-Za-z0-9_])/$ENV{P}/g')
+    cd "$dir" 2>/dev/null || return 1
+    moved=1
+  done <<< "$1"
+  return 0
+}
+
+# 既定ブランチ(main)上での push は refspec の書き方に関係なく拒否する。
+# settings.json の deny は `git push` 単体や `git push origin HEAD` を止められないため、push 時点のディレクトリの現在ブランチで判定する。
+# commit/PR 用のディレクトリ解決とは別に、サブシェル内で `git push` より前の cd / -C だけを適用する。
+# 入れないディレクトリや git 管理外では判定しない（この判定は fail open。commit/PR のゲートは従来どおり fail closed）
+if [ "$has_push" = 1 ]; then
+  pdirs=$(scan_dirs dirpush) || deny "コマンドの解析に失敗しました。"
+  push_ng=$(
+    apply_dirs "$pdirs" || exit 0
+    git rev-parse --git-dir >/dev/null 2>&1 || exit 0
+    cur=$(git symbolic-ref -q --short HEAD 2>/dev/null)
+    def=$(git symbolic-ref -q --short refs/remotes/origin/HEAD 2>/dev/null); def=${def#origin/}
+    if [ -n "$cur" ] && { [ "$cur" = "${def:-main}" ] || [ "$cur" = main ]; }; then echo "$cur"; fi
+  )
+  [ -n "$push_ng" ] && deny "既定ブランチ($push_ng)上での git push は禁止です。作業ブランチを切ってから push してください（main への反映は PR 経由）。"
+fi
+[ -z "$kind" ] && exit 0
+
+# commit / PR の対象ディレクトリ。入れなければ fail closed
+dirs=$(scan_dirs dir) || deny "コマンドの解析に失敗しました。"
+apply_dirs "$dirs" || deny "対象ディレクトリ($dir)に入れず、レビュー対象を特定できません。"
 if ! git rev-parse --git-dir >/dev/null 2>&1; then
   # cd/-C した先が git 管理外なら、別リポジトリ扱いにせず拒否（(cd /tmp && ..); git commit 等の誤認含め fail closed）
   [ -n "$moved" ] && deny "cd / -C 先($dir)が git リポジトリではなく、レビュー対象を特定できません。cd を別コマンドに分けてから実行してください。"

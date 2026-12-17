@@ -5,7 +5,8 @@
 	down docker-down volume-down format build \
 	proto-setup proto-pull proto-gen proto-clean \
 	api api-docker grpc-server grpc-server-docker \
-	adjust-split export-yearly export-master
+	adjust-split export-yearly export-master \
+	review-stats test-unit vuln-check coverage-check
 
 ## Init .env file
 # .PHONY: init
@@ -49,9 +50,20 @@ mock:
 test: test-unit test-e2e vuln-check
 
 test-unit: 
-	ENVCODE=unit go test -v -race -coverprofile=cover.out $(shell go list ./... | grep -vE "(test|gen)/")
+	ENVCODE=unit go test -v -race -coverprofile=cover.out $(shell go list ./... | grep -vE "(test|gen)/|/(mock|pb)(/|$$)")
 	@go tool cover -func=cover.out | grep "total:" | tr '\t' ' '
 	go tool cover -html=cover.out -o cover.html
+
+# ユニットテストのカバレッジ下限（%）。下回ると CI が落ちる。上がったら引き上げる（下げない）
+COVERAGE_MIN ?= 40
+
+coverage-check:
+	@test -f cover.out || { echo "cover.out がありません。先に make test-unit を実行してください"; exit 1; }
+	@total=$$(go tool cover -func=cover.out | awk '/^total:/ {gsub("%", "", $$NF); print $$NF}'); \
+	echo "coverage: $${total}% (min: $(COVERAGE_MIN)%)"; \
+	if [ -n "$$GITHUB_STEP_SUMMARY" ]; then echo "Unit test coverage: **$${total}%** (min: $(COVERAGE_MIN)%)" >> "$$GITHUB_STEP_SUMMARY"; fi; \
+	awk -v t="$$total" -v m="$(COVERAGE_MIN)" 'BEGIN { exit !(t + 0 >= m + 0) }' \
+		|| { echo "カバレッジ $${total}% が下限 $(COVERAGE_MIN)% を下回っています"; exit 1; }
 
 test-e2e:
 	ENVCODE=e2e go test -v -race ./test/e2e/...
@@ -157,3 +169,8 @@ grpc-server:
 grpc-server-docker:
 	@echo "Starting gRPC server with Docker Compose..."
 	docker compose up grpc-server
+
+# AI レビューゲートの記録集計（.git/review-gate/log.jsonl）
+review-stats:
+	@bash .claude/hooks/review-gate.sh stats $(since)
+# make review-stats since=2027-01-01

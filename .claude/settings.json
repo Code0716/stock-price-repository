@@ -1,4 +1,35 @@
 {
+  "permissions": {
+    "deny": [
+      "Read(.env)",
+      "Read(.env.local)",
+      "Read(**/*.pem)",
+      "Read(**/*.key)",
+      "Edit(infrastructure/database/gen_model/**)",
+      "Edit(infrastructure/database/gen_query/**)",
+      "Edit(pb/**)",
+      "Edit(mock/**)",
+      "Edit(di/wire_gen.go)",
+      "Edit(.git/review-gate/**)",
+      "Bash(git push --force*)",
+      "Bash(git push -f *)",
+      "Bash(git push * --force*)",
+      "Bash(git push * -f)",
+      "Bash(git push * -f *)",
+      "Bash(git push * main)",
+      "Bash(git push * main *)",
+      "Bash(git push *:main)",
+      "Bash(git push *:main *)",
+      "Bash(git push * +*)"
+    ],
+    "ask": [
+      "Edit(.claude/hooks/**)",
+      "Edit(.claude/settings.json)",
+      "Edit(.github/workflows/**)",
+      "Bash(git reset --hard*)",
+      "Bash(git clean *)"
+    ]
+  },
   "hooks": {
     "PreToolUse": [
       {
@@ -7,6 +38,18 @@
           {
             "type": "command",
             "command": "bash \"$CLAUDE_PROJECT_DIR\"/.claude/hooks/review-gate.sh"
+          }
+        ]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "matcher": "Edit|Write|MultiEdit",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bash \"$CLAUDE_PROJECT_DIR\"/.claude/hooks/go-postedit.sh",
+            "timeout": 120
           }
         ]
       }

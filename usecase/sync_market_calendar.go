@@ -17,6 +17,22 @@ import (
 // marketCalendarFetchTimeout 外部サイト1リクエストあたりのタイムアウト（共有 HTTP クライアントはタイムアウトを持たないため）。
 const marketCalendarFetchTimeout = 30 * time.Second
 
+// 外部サイト取得のリトライ設定（テストで待ち時間を差し替えるため変数）。
+// Pi のルーター DNS はキャッシュが切れた初回の名前解決で i/o timeout（約21秒）になることがあり、
+// 少し待って取り直すとキャッシュが温まって成功するため、試行ごとに marketCalendarFetchTimeout を取り直す。
+var (
+	marketCalendarFetchAttempts = 3
+	marketCalendarRetryWait     = 5 * time.Second
+)
+
+// SetMarketCalendarRetryWait リトライの待ち時間を差し替え、元に戻す関数を返す。
+// 別パッケージ（E2E テスト）から待ち時間を 0 にするためのもので、本番コードからは呼ばない。
+func SetMarketCalendarRetryWait(d time.Duration) (restore func()) {
+	orig := marketCalendarRetryWait
+	marketCalendarRetryWait = d
+	return func() { marketCalendarRetryWait = orig }
+}
+
 type SyncMarketCalendarInteractor interface {
 	// SyncMarketCalendar 取引カレンダーと市場イベント（SQ・日銀・FOMC・米CPI・米雇用統計）を同期する。
 	//   - 取引カレンダー: J-Quants から「now の1年前〜翌年末」を取得して upsert する。
@@ -111,10 +127,9 @@ func (si *syncMarketCalendarInteractorImpl) SyncMarketCalendar(ctx context.Conte
 
 // syncTradingCalendar J-Quants から取引カレンダーを取得して upsert し、取得した日を返す。
 func (si *syncMarketCalendarInteractorImpl) syncTradingCalendar(ctx context.Context, from, to time.Time) ([]*models.MarketCalendarDay, error) {
-	fetchCtx, cancel := context.WithTimeout(ctx, marketCalendarFetchTimeout)
-	defer cancel()
-
-	res, err := si.stockAPIClient.GetTradingCalendar(fetchCtx, from, to)
+	res, err := fetchWithRetry(ctx, func(fetchCtx context.Context) ([]*gateway.TradingCalendarDay, error) {
+		return si.stockAPIClient.GetTradingCalendar(fetchCtx, from, to)
+	})
 	if err != nil {
 		return nil, errors.Wrap(err, "GetTradingCalendar error")
 	}
@@ -139,10 +154,7 @@ func (si *syncMarketCalendarInteractorImpl) fetchMeetings(
 	parse func([]byte) ([]*models.MarketEvent, error),
 	fromYear, toYear int,
 ) ([]*models.MarketEvent, error) {
-	fetchCtx, cancel := context.WithTimeout(ctx, marketCalendarFetchTimeout)
-	defer cancel()
-
-	body, err := fetch(fetchCtx)
+	body, err := fetchWithRetry(ctx, fetch)
 	if err != nil {
 		return nil, errors.Wrap(err, "fetch error")
 	}
@@ -153,11 +165,32 @@ func (si *syncMarketCalendarInteractorImpl) fetchMeetings(
 	return marketcal.ValidateAnnualMeetings(events, fromYear, toYear)
 }
 
-func (si *syncMarketCalendarInteractorImpl) fetchBLS(ctx context.Context, fromYear, toYear int) ([]*models.MarketEvent, error) {
-	fetchCtx, cancel := context.WithTimeout(ctx, marketCalendarFetchTimeout)
-	defer cancel()
+// fetchWithRetry 取得に失敗したら marketCalendarRetryWait 待って取り直す（最大 marketCalendarFetchAttempts 回）。
+// 試行ごとに marketCalendarFetchTimeout のタイムアウトを設ける。parse の失敗は取り直しても変わらないので対象外。
+func fetchWithRetry[T any](ctx context.Context, fetch func(context.Context) (T, error)) (T, error) {
+	var zero T
+	var lastErr error
+	for i := range marketCalendarFetchAttempts {
+		if i > 0 {
+			select {
+			case <-ctx.Done():
+				return zero, errors.Wrapf(lastErr, "%d回目の試行前に中断されました", i+1)
+			case <-time.After(marketCalendarRetryWait):
+			}
+		}
+		fetchCtx, cancel := context.WithTimeout(ctx, marketCalendarFetchTimeout)
+		res, err := fetch(fetchCtx)
+		cancel()
+		if err == nil {
+			return res, nil
+		}
+		lastErr = err
+	}
+	return zero, errors.Wrapf(lastErr, "%d回試行して失敗", marketCalendarFetchAttempts)
+}
 
-	body, err := si.economicCalendarClient.FetchBLSICS(fetchCtx)
+func (si *syncMarketCalendarInteractorImpl) fetchBLS(ctx context.Context, fromYear, toYear int) ([]*models.MarketEvent, error) {
+	body, err := fetchWithRetry(ctx, si.economicCalendarClient.FetchBLSICS)
 	if err != nil {
 		return nil, errors.Wrap(err, "fetch error")
 	}

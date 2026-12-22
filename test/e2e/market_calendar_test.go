@@ -157,7 +157,9 @@ func TestE2E_MarketCalendar(t *testing.T) {
 		// 直前のサブテストで全ソースが入った状態から、BLS だけ 403、日銀はページ構造が壊れた状態で再同期する。
 		eco.EXPECT().FetchBOJSchedulePage(gomock.Any()).Return([]byte("<html>メンテナンス中</html>"), nil)
 		eco.EXPECT().FetchFOMCPage(gomock.Any()).Return(marketCalFixture(t, "fomc.html"), nil)
-		eco.EXPECT().FetchBLSICS(gomock.Any()).Return(nil, errors.New("status 403"))
+		// 取得失敗はリトライ上限（3回）まで取り直す。待ち時間は 0 にする。
+		t.Cleanup(usecase.SetMarketCalendarRetryWait(0))
+		eco.EXPECT().FetchBLSICS(gomock.Any()).Return(nil, errors.New("status 403")).Times(3)
 
 		err := syncInteractor.SyncMarketCalendar(ctx, now, nil)
 		require.Error(t, err)

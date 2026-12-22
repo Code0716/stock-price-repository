@@ -183,15 +183,16 @@ func TestSyncMarketCalendarInteractor_SyncMarketCalendar(t *testing.T) {
 
 			stockAPI := mock_gateway.NewMockStockAPIClient(ctrl)
 			if tt.sc.calendarErr != nil {
-				stockAPI.EXPECT().GetTradingCalendar(gomock.Any(), gomock.Eq(calFrom), gomock.Eq(calTo)).Return(nil, tt.sc.calendarErr)
+				stockAPI.EXPECT().GetTradingCalendar(gomock.Any(), gomock.Eq(calFrom), gomock.Eq(calTo)).Return(nil, tt.sc.calendarErr).Times(marketCalendarFetchAttempts)
 			} else {
 				stockAPI.EXPECT().GetTradingCalendar(gomock.Any(), gomock.Eq(calFrom), gomock.Eq(calTo)).Return(tradingCalendarOf(calFrom, calTo), nil)
 			}
 
+			noRetryWait(t)
 			eco := mock_gateway.NewMockEconomicCalendarClient(ctrl)
-			eco.EXPECT().FetchBOJSchedulePage(gomock.Any()).Return(tt.sc.boj.body, tt.sc.boj.err)
-			eco.EXPECT().FetchFOMCPage(gomock.Any()).Return(tt.sc.fomc.body, tt.sc.fomc.err)
-			eco.EXPECT().FetchBLSICS(gomock.Any()).Return(tt.sc.bls.body, tt.sc.bls.err)
+			eco.EXPECT().FetchBOJSchedulePage(gomock.Any()).Return(tt.sc.boj.body, tt.sc.boj.err).Times(fetchTimes(tt.sc.boj.err))
+			eco.EXPECT().FetchFOMCPage(gomock.Any()).Return(tt.sc.fomc.body, tt.sc.fomc.err).Times(fetchTimes(tt.sc.fomc.err))
+			eco.EXPECT().FetchBLSICS(gomock.Any()).Return(tt.sc.bls.body, tt.sc.bls.err).Times(fetchTimes(tt.sc.bls.err))
 
 			repo := mock_repositories.NewMockMarketCalendarRepository(ctrl)
 			if tt.wantUpsert {
@@ -259,10 +260,11 @@ func TestSyncMarketCalendarInteractor_SyncMarketCalendar_EmptyCalendar(t *testin
 	now := time.Date(2026, 10, 9, 12, 0, 0, 0, time.Local)
 	stockAPI := mock_gateway.NewMockStockAPIClient(ctrl)
 	stockAPI.EXPECT().GetTradingCalendar(gomock.Any(), gomock.Any(), gomock.Any()).Return([]*gateway.TradingCalendarDay{}, nil)
+	noRetryWait(t)
 	eco := mock_gateway.NewMockEconomicCalendarClient(ctrl)
-	eco.EXPECT().FetchBOJSchedulePage(gomock.Any()).Return(nil, errors.New("x"))
-	eco.EXPECT().FetchFOMCPage(gomock.Any()).Return(nil, errors.New("x"))
-	eco.EXPECT().FetchBLSICS(gomock.Any()).Return(nil, errors.New("x"))
+	eco.EXPECT().FetchBOJSchedulePage(gomock.Any()).Return(nil, errors.New("x")).Times(marketCalendarFetchAttempts)
+	eco.EXPECT().FetchFOMCPage(gomock.Any()).Return(nil, errors.New("x")).Times(marketCalendarFetchAttempts)
+	eco.EXPECT().FetchBLSICS(gomock.Any()).Return(nil, errors.New("x")).Times(marketCalendarFetchAttempts)
 	repo := mock_repositories.NewMockMarketCalendarRepository(ctrl) // UpsertDays / ReplaceEvents は呼ばれない
 	tx := mock_repositories.NewMockTransaction(ctrl)
 
@@ -270,4 +272,80 @@ func TestSyncMarketCalendarInteractor_SyncMarketCalendar_EmptyCalendar(t *testin
 
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "0件")
+}
+
+// noRetryWait テスト中はリトライの待ち時間を 0 にする。
+func noRetryWait(t *testing.T) {
+	t.Helper()
+	t.Cleanup(SetMarketCalendarRetryWait(0))
+}
+
+// fetchTimes 取得失敗ならリトライ上限まで、成功なら1回呼ばれる。
+func fetchTimes(err error) int {
+	if err != nil {
+		return marketCalendarFetchAttempts
+	}
+	return 1
+}
+
+func TestFetchWithRetry(t *testing.T) {
+	dnsErr := errors.New("lookup www.bls.gov: i/o timeout")
+	tests := []struct {
+		name      string
+		results   []error // 各試行の結果（nil は成功）
+		wantErr   bool
+		wantCalls int
+	}{
+		{name: "正常系: 1回目で成功", results: []error{nil}, wantCalls: 1},
+		{name: "正常系: DNS タイムアウト後の2回目で成功", results: []error{dnsErr, nil}, wantCalls: 2},
+		{name: "正常系: 3回目で成功", results: []error{dnsErr, dnsErr, nil}, wantCalls: 3},
+		{name: "異常系: 3回とも失敗", results: []error{dnsErr, dnsErr, dnsErr}, wantErr: true, wantCalls: 3},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			noRetryWait(t)
+			calls := 0
+			body, err := fetchWithRetry(context.Background(), func(ctx context.Context) ([]byte, error) {
+				_, hasDeadline := ctx.Deadline()
+				assert.True(t, hasDeadline, "試行ごとにタイムアウトが設定される")
+				err := tt.results[calls]
+				calls++
+				if err != nil {
+					return nil, err
+				}
+				return []byte("ok"), nil
+			})
+			assert.Equal(t, tt.wantCalls, calls)
+			if tt.wantErr {
+				require.Error(t, err)
+				assert.Contains(t, err.Error(), "i/o timeout")
+				assert.Contains(t, err.Error(), "3回試行して失敗")
+				return
+			}
+			require.NoError(t, err)
+			assert.Equal(t, []byte("ok"), body)
+		})
+	}
+}
+
+func TestFetchWithRetry_ContextCanceled(t *testing.T) {
+	t.Cleanup(SetMarketCalendarRetryWait(time.Hour))
+
+	ctx, cancel := context.WithCancel(context.Background())
+	calls := 0
+	_, err := fetchWithRetry(ctx, func(context.Context) ([]byte, error) {
+		calls++
+		cancel() // 待機中に中断されたら取り直さずに返す
+		return nil, errors.New("x")
+	})
+	require.Error(t, err)
+	assert.Equal(t, 1, calls)
+}
+
+func TestSetMarketCalendarRetryWait(t *testing.T) {
+	orig := marketCalendarRetryWait
+	restore := SetMarketCalendarRetryWait(time.Millisecond)
+	assert.Equal(t, time.Millisecond, marketCalendarRetryWait)
+	restore()
+	assert.Equal(t, orig, marketCalendarRetryWait)
 }

@@ -72,6 +72,7 @@ if [ "$1" = "hash" ] || [ "$1" = "mark" ]; then
   fi
   h=$(diff_hash "$kind") || { echo "diff取得に失敗(baseブランチ不明?)。git fetch origin を試してください" >&2; exit 1; }
   if [ "$sub" = "hash" ]; then echo "$h"; exit 0; fi
+  [ "$h" != "$EMPTY_HASH" ] || { echo "対象の diff が空です。git add 後か、正しい種別(commit / commit-all / pr)で mark してください" >&2; exit 1; }
   d=$(state_dir); mkdir -p "$d"; date +%FT%T > "$d/$h"
   if command -v jq >/dev/null 2>&1; then
     diff_args "$kind"
@@ -168,14 +169,16 @@ if printf '%s' "$scan" | grep -Eq '(^|[;&|( ])(bash|sh|zsh)( +-[a-zA-Z]+)* +-[a-
   scan=$(printf '%s\n' "$cmd" | perl "$SCAN_PL" wrap) || deny "コマンドの解析に失敗しました。"
   wrapped=1
 fi
+# 2>&1 や &> の & を区切りと誤認して、後ろのオプションを見落とさないようにする
+scan=$(printf '%s' "$scan" | sed -E 's/[0-9]*>&[0-9-]+//g; s/&>/>/g')
 
-PRE='(^|[;&|(`!]|\$\(|command +|exec +|xargs +|(bash|sh|zsh)( +-[a-zA-Z]+)* +-[a-zA-Z]*c +|env +|sudo +|time +|nohup +|nice +|then +|do +|else +|[A-Za-z_][A-Za-z0-9_]*=[^ ]+ +) *'
+PRE='(^|[;&|(`!]|\$\(|command +|exec +|xargs +|(bash|sh|zsh)( +-[a-zA-Z]+)* +-[a-zA-Z]*c +|env +|sudo +|time +|nohup +|nice +|then +|do +|else +|if +|elif +|while +|until +|[A-Za-z_][A-Za-z0-9_]*=[^ ]* +) *([^ ;&|()]*/)?'
 GITOPT='( +(-C +[^ ]+|-[^ ]+|[^ -][^ ]*=[^ ]*))*'
 kind=""; has_commit=0; has_pr=0; has_push=0
 # サブコマンド直後の境界は「英数字・_・- 以外か行末」（`git commit;git push` / `commit-graph` の両方を正しく扱う。review-gate-scan.pl と同じ境界）
 B='([^A-Za-z0-9_-]|$)'
 echo "$scan" | grep -Eq "${PRE}git${GITOPT} +commit${B}" && { kind=commit; has_commit=1; }
-echo "$scan" | grep -Eq "${PRE}gh( +(-R +[^ ]+|-[^ ]+))* +pr +create${B}" && { kind=pr; has_pr=1; }
+echo "$scan" | grep -Eq "${PRE}gh( +(-R +[^ ]+|-[^ ]+))* +pr +(create|new)${B}" && { kind=pr; has_pr=1; }
 echo "$scan" | grep -Eq "${PRE}git${GITOPT} +push${B}" && has_push=1
 [ -z "$kind" ] && [ "$has_push" = 0 ] && exit 0
 # commit と PR作成の連結は、PR判定時点で新コミットが存在しないため分離させる
@@ -183,14 +186,15 @@ echo "$scan" | grep -Eq "${PRE}git${GITOPT} +push${B}" && has_push=1
   deny "git commit と gh pr create を同一コマンドに連結しないでください。commit を先に実行し、PR 用に再度レビューしてから gh pr create してください。"
 
 if [ "$kind" = commit ]; then
-  # add と commit の連結は、フック時点のdiffが実際とズレるので分離させる
-  echo "$scan" | grep -Eq "${PRE}git${GITOPT} +(add|stage)${B}" && \
-    deny "git add と git commit を同一コマンドに連結しないでください。add を先に実行し、review-gate skill でレビュー後に commit してください。"
+  # index を変える操作と commit の連結は、フック時点のdiffが実際とズレるので分離させる
+  echo "$scan" | grep -Eq "${PRE}git${GITOPT} +(add|stage|rm|mv|apply|reset|restore|update-index|stash|checkout|merge|cherry-pick|revert|pull|switch|rebase)${B}" && \
+    deny "git add / rm / reset / checkout / merge などと git commit を同一コマンドに連結しないでください。先に実行し、review-gate skill でレビュー後に commit してください。"
   # オプション判定は `git ... commit` と同じコマンド区間だけを見る（ls -la 等の無関係な -a を拾わない）
   seg=$(echo "$scan" | grep -Eo "git${GITOPT} +commit[^;&|]*" | head -1)
-  echo "$seg" | grep -Eq ' (--only|--include|-[a-zA-Z]*[io][a-zA-Z]*)( |$)' && \
+  # 短いオプションは、引数を取らないもの(apsvnqezio)が並ぶ範囲だけを見る（-mtodo の本文を -o と誤認しない）
+  echo "$seg" | grep -Eq ' (--only|--include|-[apsvnqez]*[io][a-zA-Z]*)([ )`<>]|$)' && \
     deny "git commit --only/-o / --include/-i は対象diffを特定できないため使えません。git add 後に通常の git commit か -a を使ってください。"
-  echo "$seg" | grep -Eq ' (-[a-zA-Z]*a[a-zA-Z]*|--all)( |$)' && kind=commit-all
+  echo "$seg" | grep -Eq ' (-[psvnqez]*a[a-zA-Z]*|--all)([ )`<>]|$)' && kind=commit-all
 fi
 
 # 実行ディレクトリ: `cd <dir>` と `git -C <dir>` を反映（引用符・空白入りパス対応）。
@@ -219,6 +223,17 @@ apply_dirs() {
 # commit/PR 用のディレクトリ解決とは別に、サブシェル内で `git push` より前の cd / -C だけを適用する。
 # 入れないディレクトリや git 管理外では判定しない（この判定は fail open。commit/PR のゲートは従来どおり fail closed）
 if [ "$has_push" = 1 ]; then
+  # 宛先に main を指定した push（HEAD:refs/heads/main 等）と、同じコマンドで main に切り替えてからの push も拒否する
+  # 引用符付きの refspec も見えるように、空白を含まない引用は中身を残した文字列で判定する
+  # bash -c 等のラッパーは引用符内が本体なので、引用符を空白化済みの $scan をそのまま使う
+  if [ -n "$wrapped" ]; then words=$scan
+  else words=$(printf '%s\n' "$cmd" | perl "$SCAN_PL" words) || deny "コマンドの解析に失敗しました。"; fi
+  words=$(printf '%s' "$words" | sed -E 's/[0-9]*>&[0-9-]+//g; s/&>/>/g')
+  echo "$words" | grep -Eo "git${GITOPT} +push[^;&|]*" | sed -E 's/^.* push//' | grep -Eq '[ :+]((refs/)?heads/)?main([ )`<>]|$)| --(all|mirror|branches)([ )`<>]|$)' && \
+    deny "main を宛先にした git push（--all / --mirror を含む）は禁止です。main への反映は PR 経由にしてください。"
+  # 切り替えは最初の push より前だけを見る（push の後で main に戻るのは止めない）
+  printf '%s' "$words" | tr '\n' ';' | sed -E 's/ push([^A-Za-z0-9_-].*|$)/ push/' | grep -Eq "${PRE}git${GITOPT} +(switch|checkout)( +-[^ ;&|]+)* +main([ ;&|)]|$)" && \
+    deny "main への切り替えと git push を同一コマンドに連結しないでください。"
   pdirs=$(scan_dirs dirpush) || deny "コマンドの解析に失敗しました。"
   push_ng=$(
     apply_dirs "$pdirs" || exit 0
@@ -227,7 +242,7 @@ if [ "$has_push" = 1 ]; then
     def=$(git symbolic-ref -q --short refs/remotes/origin/HEAD 2>/dev/null); def=${def#origin/}
     if [ -n "$cur" ] && { [ "$cur" = "${def:-main}" ] || [ "$cur" = main ]; }; then echo "$cur"; fi
   )
-  [ -n "$push_ng" ] && deny "既定ブランチ($push_ng)上での git push は禁止です。作業ブランチを切ってから push してください（main への反映は PR 経由）。"
+  [ -n "$push_ng" ] && deny "既定ブランチ($push_ng)上での git push は禁止です。作業ブランチを切ってから push してください（main への反映は PR 経由）。ブランチの作成と push は別のコマンドに分けてください。"
 fi
 [ -z "$kind" ] && exit 0
 
@@ -241,19 +256,27 @@ if ! git rev-parse --git-dir >/dev/null 2>&1; then
 fi
 if [ "$kind" = pr ]; then
   # 本文・タイトル中の -B 等に引きずられないよう、まず引用符除去後のコマンド本体から取り、無ければ引用符付き指定のみ生コマンドから取る
-  PR_BASE=$(echo "$scan" | sed -nE 's/.* (--base|-B)[ =]([A-Za-z0-9._\/-]+).*/\2/p' | head -1)
+  # オプションは gh pr create の区間だけから取る（後続の grep -B などを拾わない）
+  prseg=$(echo "$scan" | grep -Eo "gh( +(-R +[^ ]+|-[^ ]+))* +pr +(create|new)[^;&|]*" | head -1)
+  echo "$prseg" | grep -Eq ' (--head([ =]|$)|-H)' && \
+    deny "gh pr create --head / -H はレビュー対象を特定できないため使えません。対象ブランチに checkout してから実行してください。"
+  PR_BASE=$(echo "$prseg" | sed -nE 's/.* (--base|-B)[ =]([A-Za-z0-9._\/-]+).*/\2/p' | head -1)
   [ -z "$PR_BASE" ] && PR_BASE=$(echo "$cmd" | sed -nE "s/.* (--base|-B)[ =][\"']([A-Za-z0-9._\/-]+)[\"'].*/\2/p" | head -1)
   echo "$PR_BASE" | grep -Eq '^[A-Za-z0-9._/-]*$' || PR_BASE=""
 fi
 
 h=$(diff_hash "$kind") || deny "PR の base ブランチ(origin/HEAD か origin/main)が解決できず、レビュー対象diffを特定できません。git fetch origin 後に再実行してください。"
-[ -e "$(state_dir)/$h" ] && exit 0
+[ "$h" != "$EMPTY_HASH" ] && [ -e "$(state_dir)/$h" ] && exit 0
 # 空diff(amendのメッセージ変更等。PRはbase差分なし)はレビュー対象なし。
 # ただし commit で index が空なのに未ステージ変更がある場合は、`git commit <path>` で未レビュー内容が入り得るので拒否
 if [ "$h" = "$EMPTY_HASH" ]; then
   # --amend(メッセージ修正)/--allow-empty は index 以外を取り込まないので対象外
   if [ "$kind" = commit ] && ! echo "$seg" | grep -Eq -- '--amend|--allow-empty' && ! git diff --quiet 2>/dev/null; then
     deny "ステージ済みの変更が無いのに未ステージの変更があります（git commit <path> 等で未レビュー内容が入る恐れ）。git add 後に review-gate skill でレビューし、素の git commit を実行してください。"
+  fi
+  # commit -a は、同じコマンド内で先にファイルを変えると未レビューの内容が入る。空 diff のままでは通さない
+  if [ "$kind" = commit-all ] && ! echo "$seg" | grep -Eq -- '--amend|--allow-empty'; then
+    deny "commit -a の対象がまだありません。ファイルの変更と git commit は別のコマンドに分け、git add と review-gate skill のレビュー後に commit してください。"
   fi
   exit 0
 fi

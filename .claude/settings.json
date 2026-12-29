@@ -11,6 +11,7 @@
       "Edit(mock/**)",
       "Edit(di/wire_gen.go)",
       "Edit(.git/review-gate/**)",
+      "Edit(//**/.git/review-gate/**)",
       "Bash(git push --force*)",
       "Bash(git push -f *)",
       "Bash(git push * --force*)",

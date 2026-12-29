@@ -322,7 +322,7 @@ Claude Code 経由の `git commit` / `gh pr create` は、レビュー済みの�
 1. 変更を `git add`（`git add` と `git commit` は同一コマンドに連結しない）
 2. `/code-review` を実行し、important 指摘を解消（修正したら再 `git add` して再レビュー）
 3. レビュー結果の件数を付けて印を付ける（種別は実際の commit に合わせる: `commit` / `commit-all`（`-a` 時）/ `pr`）:
-   `bash "$CLAUDE_PROJECT_DIR"/.claude/hooks/review-gate.sh mark commit --findings N --important N --fixed N --dismissed N --rounds N`
+   `bash "$(git rev-parse --show-toplevel)"/.claude/hooks/review-gate.sh mark commit --findings N --important N --fixed N --dismissed N --rounds N`
    （`--fixed` + `--dismissed` = `--findings`。詳細は SKILL.md）
    — Claude 自身による `mark` は権限判定で拒否されることがあるため、その場合はユーザーが `!` 付きで実行する
 4. `git commit` / `gh pr create` を実行
@@ -337,7 +337,7 @@ Claude Code 経由の `git commit` / `gh pr create` は、レビュー済みの�
 レビューゲート以外にも、規約を「お願い」ではなく設定で強制している。
 
 - **deny（実行不可）**: `.env`・`*.pem`・`*.key` の読み取り、生成物（`gen_model/` `gen_query/` `pb/` `mock/` `di/wire_gen.go`）の手編集、`.git/review-gate/` の手編集、force push、main を指定した push
-- **main 上での push**: review-gate.sh が現在のブランチを見て、既定ブランチ（main）上の `git push` を refspec の有無に関係なく拒否する（`git push` 単体や `git push origin HEAD` も含む。main 上から別ブランチを push する場合も拒否されるので、そのブランチに checkout してから push する）。判定はフック実行時点のブランチで行うため、`git checkout main && git push` のように同じコマンド内でブランチを切り替える書き方や、解決できない `cd $VAR` の先での push は止まらない
+- **main 上での push**: review-gate.sh が現在のブランチを見て、既定ブランチ（main）上の `git push` を refspec の有無に関係なく拒否する（`git push` 単体や `git push origin HEAD` も含む。main 上から別ブランチを push する場合も拒否されるので、そのブランチに checkout してから push する）。main を宛先にした push（`HEAD:main`、`refs/heads/main`、`--all` / `--mirror`）と、`git checkout main && git push` のように同じコマンドで main へ切り替えてからの push も拒否する。現在ブランチの判定はフック実行時点で行うため、解決できない `cd $VAR` の先での push は止まらない
 - **ask（毎回確認）**: `.claude/hooks/`・`.claude/settings.json`・`.github/workflows/` の編集、`git reset --hard`、`git clean`
 - **PostToolUse フック**（`.claude/hooks/go-postedit.sh`）: `.go` を編集するたびに goimports（無ければ gofmt）で整形し、そのパッケージに `go vet` をかける。構文エラーや vet の指摘は直後に Claude へ返る
 - **CI のカバレッジ下限**: `make coverage-check` が `COVERAGE_MIN`（Makefile）未満で失敗する。自動生成の `mock/` `pb/` は分母から除外している。カバレッジが上がったら下限を引き上げ、下げない

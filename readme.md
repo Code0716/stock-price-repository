@@ -132,10 +132,11 @@ chmod +x shell_scripts/every.sh   # 初回のみ
 2. `create_daily_stock_price_v1` — 今日の日足取得（銘柄マスタに依存。最重要）
 3. `grade_quiz_answers_v1` — クイズ回答の採点（日足に依存。出題作成より先に実行し、当日分の採点を早く確定させる）
 4. `create_quiz_daily_universe_v1` — 当日のクイズ出題ユニバース作成（日足に依存）
-5. `create_nikkei_and_dji_historical_data_v1` — 日経平均・NYダウの日足取得（独立）
-6. `sync_fin_announcements` — 決算発表予定の取得（独立）
-7. `create_daily_avoid_stocks_v1` — 避けるべき銘柄（高ボラ銘柄）の判定（日足に依存。他コマンドとの依存順序はなし）
-8. `sync_market_calendar` — 取引カレンダーと市場イベント（SQ・日銀・FOMC・米CPI・米雇用統計）の取得（独立。外部サイト取得のみ）
+5. `evaluate_daily_stock_picks_v1` — 買い候補（アーカイブ済み）の未確定分の答え合わせ（日足に依存。未確定分がなくなれば外せる）
+6. `create_nikkei_and_dji_historical_data_v1` — 日経平均・NYダウの日足取得（独立）
+7. `sync_fin_announcements` — 決算発表予定の取得（独立）
+8. `create_daily_avoid_stocks_v1` — 避けるべき銘柄（高ボラ銘柄）の判定（日足に依存。他コマンドとの依存順序はなし）
+9. `sync_market_calendar` — 取引カレンダーと市場イベント（SQ・日銀・FOMC・米CPI・米雇用統計）の取得（独立。外部サイト取得のみ）
 
 途中のコマンドが失敗しても後続は継続し、最後に失敗コマンドを集計して exit 1 を返します。各コマンドの成否は Slack に通知されます。バックテスト（`backtest_all_stocks_v1`）は `shell_scripts/backtest.sh` に分離しています。
 
@@ -234,11 +235,13 @@ make cli command=create_quiz_daily_universe_v1
 make cli command=grade_quiz_answers_v1
 ```
 
-### 翌営業日の買い候補スクリーニング＋Slack通知
+### 翌営業日の買い候補スクリーニング＋Slack通知（アーカイブ済み）
+
+> **アーカイブ済み（2026-12-30）: 定期実行しないでください。** 開発用DB（約5年分）の検証で、現行の選定は対象銘柄の平均を下回り、価格・決算を使う代替案にも市場平均を上回る根拠がありませんでした。過去の実績（`daily_stock_pick`）と参照用の API は残しています。答え合わせは未確定分がなくなるまで実行します。
 
 最新営業日の引け値で、既存4戦略（MACD強気・ボリンジャーブレイク・三角持ち合いブレイク・移動平均5/25/75上抜け）のいずれかが点灯した主要市場銘柄を対象に、点灯戦略数・出来高急増度・ADX・ATR・流動性・RSI を合成した複合スコア（0〜100）で順位付けし、上位N件（既定25件）を Slack（`gateway.SlackChannelNameExchangeStockInfo`）へ通知します。結果は `daily_stock_pick` テーブルに保存し、後日の答え合わせ（下記）に使います。
 
-`create_daily_stock_price_v1` の後、当日終値取得後に実行してください。既に当日分が作成済み・全件通知済みの場合は何もしません（冪等）。
+以下は手動で使う場合の説明です。当日終値の取得後が前提で、当日分が作成済み・全件通知済みの場合は何もしません（冪等）。
 
 ```bash
 make cli command=create_daily_stock_picks_v1
@@ -254,7 +257,7 @@ make cli command="create_daily_stock_picks_v1 --top-n=25 --max-per-sector=4 --co
 
 ### 買い候補の答え合わせ
 
-`create_daily_stock_picks_v1` で保存した推奨のうち未確定のものについて、1/3/5営業日後リターンと勝敗（win/lose/draw/void）を確定させます。`create_daily_stock_price_v1` の後、`create_daily_stock_picks_v1` より先に実行してください（その日の答え合わせを早く確定させる）。
+`create_daily_stock_picks_v1` で保存した推奨のうち未確定のものについて、1/3/5営業日後リターンと勝敗（win/lose/draw/void）を確定させます。`create_daily_stock_price_v1` の後に実行してください。買い候補はアーカイブ済みのため、未確定分がなくなれば定期実行から外せます。
 
 ```bash
 make cli command=evaluate_daily_stock_picks_v1
@@ -776,6 +779,8 @@ curl "http://localhost:8080/quiz/stats"
 ```
 
 #### 買い候補取得
+
+※ 買い候補はアーカイブ済みで新規データは増えません。`date` 省略時に返る最新日は過去のものです。
 
 指定日（`create_daily_stock_picks_v1` の選定基準日）の推奨銘柄一覧とサマリを取得します。`date` を省略すると最新の選定日にフォールバックします。該当日にデータが無い場合も 200 を返し、`pickDate` が `null`・`items` が空配列になります。
 

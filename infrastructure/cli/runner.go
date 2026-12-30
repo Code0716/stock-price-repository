@@ -66,10 +66,9 @@ func NewRunner(
 			// grade_quiz_answers_v1 は create_daily_stock_price_v1 の後に実行すること（翌営業日終値の確定が前提）。
 			gradeQuizAnswersV1Command.Command(),
 			createQuizDailyUniverseV1Command.Command(),
-			// evaluate_daily_stock_picks_v1 は create_daily_stock_price_v1 の後、
-			// create_daily_stock_picks_v1 より先に実行すること（その日の答え合わせを早く確定させる）。
+			// evaluate_daily_stock_picks_v1 は create_daily_stock_price_v1 の後に実行すること。
 			evaluateDailyStockPicksV1Command.Command(),
-			// create_daily_stock_picks_v1 も create_daily_stock_price_v1 の後に実行すること（当日引け値の確定が前提）。
+			// create_daily_stock_picks_v1 はアーカイブ済み（定期実行しない。経緯は readme 参照）。
 			createDailyStockPicksV1Command.Command(),
 			// create_daily_avoid_stocks_v1 も create_daily_stock_price_v1 の後に実行すること（当日引け値の確定が前提）。
 			// 買い候補とは独立のバッチで、順序依存も相互依存も無い。

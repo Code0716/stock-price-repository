@@ -22,7 +22,7 @@ func NewCreateDailyStockPicksV1Command(interactor usecase.CreateDailyStockPicksI
 func (c *CreateDailyStockPicksV1Command) Command() *Command {
 	return &Command{
 		Name:  "create_daily_stock_picks_v1",
-		Usage: "最新営業日の引け値で翌営業日の買い候補をスクリーニングし、DB保存して Slack に通知する。",
+		Usage: "[アーカイブ済み・定期実行しない] 最新営業日の引け値で翌営業日の買い候補をスクリーニングし、DB保存して Slack に通知する。",
 		Flags: []cli.Flag{
 			&cli.IntFlag{
 				Name:  "top-n",

@@ -9,7 +9,7 @@ import (
 // 条件式は stt-golang の各 find_*_stock usecase から移植している。
 // 返り値の長さは len(prices) と一致し、true はその日の終値時点でエントリー条件成立を表す。
 
-// 戦略識別子（フロント表示・ランキングのキーに使う）
+// 戦略識別子（フロント表示のキーに使う）
 const (
 	StrategyMACDBullish        = "macd_bullish"
 	StrategyBollingerBreakout  = "bollinger_breakout"
@@ -27,7 +27,7 @@ var StrategyLabels = map[string]string{
 	StrategyMultipleSignals:    "複数シグナル(2つ以上)",
 }
 
-// StrategyOrder ランキング表示・全戦略走査の順序
+// StrategyOrder 表示・全戦略走査の順序
 var StrategyOrder = []string{
 	StrategyMACDBullish,
 	StrategyBollingerBreakout,

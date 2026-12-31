@@ -33,7 +33,7 @@ type FinAnnouncementResponse struct {
 
 type GetFinAnnouncementsResponse struct {
 	Announcements []*FinAnnouncementResponse `json:"announcements"`
-	Pagination    *AnalyzeHistoryPaginationInfo `json:"pagination"`
+	Pagination    *OffsetPaginationInfo      `json:"pagination"`
 }
 
 func toFinAnnouncementResponse(a *models.FinAnnouncement) *FinAnnouncementResponse {
@@ -108,7 +108,7 @@ func (h *FinAnnouncementHandler) GetFinAnnouncements(w http.ResponseWriter, r *h
 
 	respondJSON(w, h.logger, &GetFinAnnouncementsResponse{
 		Announcements: announcements,
-		Pagination: &AnalyzeHistoryPaginationInfo{
+		Pagination: &OffsetPaginationInfo{
 			Page:       result.Page,
 			Limit:      result.Limit,
 			Total:      result.Total,

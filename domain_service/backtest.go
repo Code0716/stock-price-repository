@@ -52,15 +52,7 @@ func (ts *tradeStats) record(ret decimal.Decimal, holdDays int) {
 // 共通ルール（TakeProfit/StopLoss/MaxHoldDays）のみで判定する従来動作になる（後方互換）。
 // 優先順位: 既存の TP/SL 判定 -> シグナルイグジット（同日成立時は既存判定を優先）。
 func RunBacktest(prices []*models.StockBrandDailyPrice, entrySignals []bool, exitSignals []bool, params ExitParams) models.BacktestResult {
-	return runBacktest(prices, entrySignals, exitSignals, params, true)
-}
-
-// RunBacktestMetrics RunBacktest と同じ成績指標を返すが、Equity / TradeList は構築しない
-// （日次の Date.Format とスライス確保を省く）。全銘柄横断バッチなど、集計のみ必要な用途向け。
-//
-// exitSignals: 戦略固有の手仕舞いシグナル。nil を渡すと従来動作（後方互換）。
-func RunBacktestMetrics(prices []*models.StockBrandDailyPrice, entrySignals []bool, exitSignals []bool, params ExitParams) models.BacktestResult {
-	return runBacktest(prices, entrySignals, exitSignals, params, false)
+	return runBacktest(prices, entrySignals, exitSignals, params)
 }
 
 // exitReason 当日のリターンと保有日数から手仕舞い理由を返す。手仕舞い不要なら ""。
@@ -130,7 +122,7 @@ func effectiveExitReturn(exitClose, effectiveEntry, commissionRate, slippageRate
 	return exitEff.Div(effectiveEntry).Sub(decimal.NewFromInt(1))
 }
 
-func runBacktest(prices []*models.StockBrandDailyPrice, entrySignals []bool, exitSignals []bool, params ExitParams, collectSeries bool) models.BacktestResult {
+func runBacktest(prices []*models.StockBrandDailyPrice, entrySignals []bool, exitSignals []bool, params ExitParams) models.BacktestResult {
 	n := len(prices)
 	result := models.BacktestResult{
 		TotalReturn:  decimal.Zero,
@@ -170,17 +162,15 @@ func runBacktest(prices []*models.StockBrandDailyPrice, entrySignals []bool, exi
 		// 約定をインクリメンタルに集計（TradeList 非依存）
 		stats.record(ret, i-entryIdx)
 
-		if collectSeries {
-			result.TradeList = append(result.TradeList, models.BacktestTrade{
-				EntryDate:  prices[entryIdx].Date.Format(util.DateLayout),
-				ExitDate:   prices[i].Date.Format(util.DateLayout),
-				EntryPrice: entryPrice.Round(6),
-				ExitPrice:  exitClose.Round(6),
-				Return:     ret.Round(6),
-				HoldDays:   i - entryIdx,
-				Reason:     reason,
-			})
-		}
+		result.TradeList = append(result.TradeList, models.BacktestTrade{
+			EntryDate:  prices[entryIdx].Date.Format(util.DateLayout),
+			ExitDate:   prices[i].Date.Format(util.DateLayout),
+			EntryPrice: entryPrice.Round(6),
+			ExitPrice:  exitClose.Round(6),
+			Return:     ret.Round(6),
+			HoldDays:   i - entryIdx,
+			Reason:     reason,
+		})
 		inPosition = false
 	}
 
@@ -214,12 +204,10 @@ func runBacktest(prices []*models.StockBrandDailyPrice, entrySignals []bool, exi
 			eq = realizedEquity
 		}
 		equitySeries = append(equitySeries, eq)
-		if collectSeries {
-			result.Equity = append(result.Equity, models.BacktestEquityPoint{
-				Date:   prices[i].Date.Format(util.DateLayout),
-				Equity: eq.Round(6),
-			})
-		}
+		result.Equity = append(result.Equity, models.BacktestEquityPoint{
+			Date:   prices[i].Date.Format(util.DateLayout),
+			Equity: eq.Round(6),
+		})
 	}
 
 	// データ末尾で保有が残っていれば強制クローズ（最終日の終値）。

@@ -10,7 +10,7 @@ import (
 )
 
 // AdjustedDailyPriceRepository 分割・併合調整済み日足の読み取り専用リポジトリ。
-// 実体は stock_brands_daily_price_for_analyze。クイズ・分析・買い候補はこちらを使う。
+// 実体は stock_brands_daily_price_for_analyze。クイズ・分析はこちらを使う。
 //
 // StockBrandsDailyPriceRepository（素値・取込用）と読み取り6メソッドのシグネチャを
 // 完全に同一にしている。呼び出し側(usecase)はフィールドの型宣言を差し替えるだけで
@@ -24,7 +24,7 @@ type AdjustedDailyPriceRepository interface {
 	GetLatestPriceBySymbol(ctx context.Context, symbol string) (*models.StockBrandDailyPrice, error)
 	// ListDailyPricesBySymbol symbolから日足を取得する
 	ListDailyPricesBySymbol(ctx context.Context, filter models.ListDailyPricesBySymbolFilter) ([]*models.StockBrandDailyPrice, error)
-	// ListRangePricesBySymbols 複数銘柄の期間中日足を一括取得する（シグナル精度評価用）
+	// ListRangePricesBySymbols 複数銘柄の期間中日足を一括取得する（クイズ採点用）
 	ListRangePricesBySymbols(ctx context.Context, filter models.ListRangePricesBySymbolsFilter) ([]*models.StockBrandDailyPrice, error)
 	// ListRecentTradingDates onOrBefore以前の直近の営業日（データが存在する日）を新しい順にlimit件取得する（クイズのユニバース選定用）。
 	ListRecentTradingDates(ctx context.Context, onOrBefore time.Time, limit int) ([]time.Time, error)

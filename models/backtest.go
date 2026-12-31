@@ -54,7 +54,7 @@ type BacktestResult struct {
 	TradeList    []BacktestTrade       `json:"tradeList"`
 }
 
-// StrategyBacktest 戦略名つきの成績（ランキング表示用）。
+// StrategyBacktest 戦略名つきの成績（比較表示用）。
 type StrategyBacktest struct {
 	Strategy string         `json:"strategy"` // 識別子
 	Label    string         `json:"label"`    // 日本語表示名

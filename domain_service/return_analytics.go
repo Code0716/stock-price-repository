@@ -5,22 +5,11 @@ package domain_service
 import (
 	"math"
 
-	"github.com/Code0716/stock-price-repository/models"
 	"github.com/shopspring/decimal"
 )
 
 // tradingDaysPerYear 年率換算に用いる年間営業日数（日本株の慣例値）
 const tradingDaysPerYear = 252
-
-// ExtractAdjClosePrices 日足スライスから調整後終値（adjClose）のリストを抽出する。
-// リターン計算は分割・配当調整済みの adjClose を基準にするのが正確。
-func ExtractAdjClosePrices(prices []*models.StockBrandDailyPrice) []decimal.Decimal {
-	out := make([]decimal.Decimal, 0, len(prices))
-	for _, p := range prices {
-		out = append(out, p.Adjclose)
-	}
-	return out
-}
 
 // DailyReturns 価格系列から日次単純リターン (p[i]/p[i-1] - 1) を算出する。
 // 返り値の長さは len(prices)-1。直前値がゼロの場合はその日のリターンを 0 とする。

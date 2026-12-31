@@ -27,8 +27,7 @@ const analyzeCorporateActionLookbackYears = 5
 //
 // 冪等性: (symbol, effectiveDate) を applied_stock_splits_history /
 // applied_stock_consolidations_history に記録し、二重適用を避ける。この記録は
-// クイズ採点(grade_quiz_answers)・買い候補評価(evaluate_daily_stock_picks)の
-// void判定にも使われるため、正しい権利落ち日で記録されることが重要。
+// クイズ採点(grade_quiz_answers)の void 判定にも使われるため、正しい権利落ち日で記録されることが重要。
 func (si *stockBrandsDailyStockPriceInteractorImpl) applyCorporateActionsForAnalyze(
 	ctx context.Context,
 	gatewayPrices []*gateway.StockPrice,

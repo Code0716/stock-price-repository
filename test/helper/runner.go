@@ -20,13 +20,9 @@ type TestRunnerOptions struct {
 	ExportMasterDataCommand                          *commands.ExportMasterDataCommand
 	SyncFinAnnouncementsCommand                      *commands.SyncFinAnnouncementsCommand
 	SyncFinStatementsCommand                         *commands.SyncFinStatementsCommand
-	BacktestAllStocksCommand                         *commands.BacktestAllStocksCommand
 	SyncFinStatementsAllStocksCommand                *commands.SyncFinStatementsAllStocksCommand
 	GradeQuizAnswersV1Command                        *commands.GradeQuizAnswersV1Command
 	CreateQuizDailyUniverseV1Command                 *commands.CreateQuizDailyUniverseV1Command
-	EvaluateDailyStockPicksV1Command                 *commands.EvaluateDailyStockPicksV1Command
-	CreateDailyStockPicksV1Command                   *commands.CreateDailyStockPicksV1Command
-	CreateDailyAvoidStocksV1Command                  *commands.CreateDailyAvoidStocksV1Command
 	SyncMarketCalendarCommand                        *commands.SyncMarketCalendarCommand
 	IndexInteractor                                  usecase.IndexInteractor
 	SlackAPIClient                                   gateway.SlackAPIClient
@@ -71,9 +67,6 @@ func NewTestRunner(opts TestRunnerOptions) *cli.Runner {
 	if opts.SyncFinStatementsCommand == nil {
 		opts.SyncFinStatementsCommand = commands.NewSyncFinStatementsCommand(nil)
 	}
-	if opts.BacktestAllStocksCommand == nil {
-		opts.BacktestAllStocksCommand = commands.NewBacktestAllStocksCommand(nil)
-	}
 	if opts.SyncFinStatementsAllStocksCommand == nil {
 		opts.SyncFinStatementsAllStocksCommand = commands.NewSyncFinStatementsAllStocksCommand(nil)
 	}
@@ -92,13 +85,9 @@ func NewTestRunner(opts TestRunnerOptions) *cli.Runner {
 		opts.ExportMasterDataCommand,
 		opts.SyncFinAnnouncementsCommand,
 		opts.SyncFinStatementsCommand,
-		opts.BacktestAllStocksCommand,
 		opts.SyncFinStatementsAllStocksCommand,
 		opts.GradeQuizAnswersV1Command,
 		opts.CreateQuizDailyUniverseV1Command,
-		opts.EvaluateDailyStockPicksV1Command,
-		opts.CreateDailyStockPicksV1Command,
-		opts.CreateDailyAvoidStocksV1Command,
 		opts.SyncMarketCalendarCommand,
 		opts.IndexInteractor,
 		opts.SlackAPIClient,
@@ -111,15 +100,6 @@ func applyQuizCommandDefaults(opts *TestRunnerOptions) {
 	}
 	if opts.CreateQuizDailyUniverseV1Command == nil {
 		opts.CreateQuizDailyUniverseV1Command = commands.NewCreateQuizDailyUniverseV1Command(nil)
-	}
-	if opts.EvaluateDailyStockPicksV1Command == nil {
-		opts.EvaluateDailyStockPicksV1Command = commands.NewEvaluateDailyStockPicksV1Command(nil)
-	}
-	if opts.CreateDailyStockPicksV1Command == nil {
-		opts.CreateDailyStockPicksV1Command = commands.NewCreateDailyStockPicksV1Command(nil)
-	}
-	if opts.CreateDailyAvoidStocksV1Command == nil {
-		opts.CreateDailyAvoidStocksV1Command = commands.NewCreateDailyAvoidStocksV1Command(nil)
 	}
 	if opts.SyncMarketCalendarCommand == nil {
 		opts.SyncMarketCalendarCommand = commands.NewSyncMarketCalendarCommand(nil)

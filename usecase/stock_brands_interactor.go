@@ -27,8 +27,6 @@ type stockBrandInteractorImpl struct {
 type StockBrandInteractor interface {
 	UpdateStockBrands(ctx context.Context, t time.Time) error
 	GetStockBrands(ctx context.Context, keyword string, symbolFrom string, limit int, onlyMainMarkets bool) (*models.PaginatedStockBrands, error)
-	GetAnalyzeStockBrandPriceHistories(ctx context.Context, filter *models.AnalyzeStockBrandPriceHistoryFilter) (*models.PaginatedAnalyzeStockBrandPriceHistories, error)
-	GetMultipleSignalStocks(ctx context.Context, filter *models.MultipleSignalStockFilter) (*models.PaginatedMultipleSignalStocks, error)
 	SyncFinAnnouncements(ctx context.Context) error
 	GetFinAnnouncements(ctx context.Context, filter *models.FinAnnouncementFilter) (*models.PaginatedFinAnnouncements, error)
 	GetNextFinAnnouncement(ctx context.Context, tickerSymbol string) (*models.FinAnnouncement, error)

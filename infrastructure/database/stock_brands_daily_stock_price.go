@@ -132,7 +132,7 @@ func (si *StockBrandsDailyPriceRepositoryImpl) ListDailyPricesBySymbol(ctx conte
 	return domainDailyPrices, nil
 }
 
-// ListRangePricesBySymbols 複数銘柄の期間中日足を一括取得する（シグナル精度評価用）
+// ListRangePricesBySymbols 複数銘柄の期間中日足を一括取得する（クイズ採点用）
 func (si *StockBrandsDailyPriceRepositoryImpl) ListRangePricesBySymbols(ctx context.Context, filter models.ListRangePricesBySymbolsFilter) ([]*models.StockBrandDailyPrice, error) {
 	tx := TxOrDefault(ctx, si.query)
 

@@ -95,8 +95,21 @@ func TestE2E_MarketCalendar(t *testing.T) {
 	eco := mock_gateway.NewMockEconomicCalendarClient(ctrl)
 
 	syncInteractor := usecase.NewSyncMarketCalendarInteractor(tx, stockAPI, eco, repo)
-	mux := router.NewRouter(nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil,
-		handler.NewMarketCalendarHandler(usecase.NewMarketCalendarInteractor(repo), zap.NewNop()))
+	mux := router.NewRouter(
+		nil,
+		nil,
+		nil,
+		nil,
+		nil,
+		nil,
+		nil,
+		nil,
+		nil,
+		nil,
+		nil,
+		nil,
+		handler.NewMarketCalendarHandler(usecase.NewMarketCalendarInteractor(repo), zap.NewNop()),
+	)
 	ts := httptest.NewServer(mux)
 	defer ts.Close()
 

@@ -42,21 +42,6 @@ func (m *MockStockBrandInteractor) EXPECT() *MockStockBrandInteractorMockRecorde
 	return m.recorder
 }
 
-// GetAnalyzeStockBrandPriceHistories mocks base method.
-func (m *MockStockBrandInteractor) GetAnalyzeStockBrandPriceHistories(ctx context.Context, filter *models.AnalyzeStockBrandPriceHistoryFilter) (*models.PaginatedAnalyzeStockBrandPriceHistories, error) {
-	m.ctrl.T.Helper()
-	ret := m.ctrl.Call(m, "GetAnalyzeStockBrandPriceHistories", ctx, filter)
-	ret0, _ := ret[0].(*models.PaginatedAnalyzeStockBrandPriceHistories)
-	ret1, _ := ret[1].(error)
-	return ret0, ret1
-}
-
-// GetAnalyzeStockBrandPriceHistories indicates an expected call of GetAnalyzeStockBrandPriceHistories.
-func (mr *MockStockBrandInteractorMockRecorder) GetAnalyzeStockBrandPriceHistories(ctx, filter any) *gomock.Call {
-	mr.mock.ctrl.T.Helper()
-	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "GetAnalyzeStockBrandPriceHistories", reflect.TypeOf((*MockStockBrandInteractor)(nil).GetAnalyzeStockBrandPriceHistories), ctx, filter)
-}
-
 // GetFinAnnouncements mocks base method.
 func (m *MockStockBrandInteractor) GetFinAnnouncements(ctx context.Context, filter *models.FinAnnouncementFilter) (*models.PaginatedFinAnnouncements, error) {
 	m.ctrl.T.Helper()
@@ -85,21 +70,6 @@ func (m *MockStockBrandInteractor) GetFinStatements(ctx context.Context, filter 
 func (mr *MockStockBrandInteractorMockRecorder) GetFinStatements(ctx, filter any) *gomock.Call {
 	mr.mock.ctrl.T.Helper()
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "GetFinStatements", reflect.TypeOf((*MockStockBrandInteractor)(nil).GetFinStatements), ctx, filter)
-}
-
-// GetMultipleSignalStocks mocks base method.
-func (m *MockStockBrandInteractor) GetMultipleSignalStocks(ctx context.Context, filter *models.MultipleSignalStockFilter) (*models.PaginatedMultipleSignalStocks, error) {
-	m.ctrl.T.Helper()
-	ret := m.ctrl.Call(m, "GetMultipleSignalStocks", ctx, filter)
-	ret0, _ := ret[0].(*models.PaginatedMultipleSignalStocks)
-	ret1, _ := ret[1].(error)
-	return ret0, ret1
-}
-
-// GetMultipleSignalStocks indicates an expected call of GetMultipleSignalStocks.
-func (mr *MockStockBrandInteractorMockRecorder) GetMultipleSignalStocks(ctx, filter any) *gomock.Call {
-	mr.mock.ctrl.T.Helper()
-	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "GetMultipleSignalStocks", reflect.TypeOf((*MockStockBrandInteractor)(nil).GetMultipleSignalStocks), ctx, filter)
 }
 
 // GetNextFinAnnouncement mocks base method.

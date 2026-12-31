@@ -77,8 +77,6 @@ func InitializeCli(ctx context.Context) (*cli.Runner, func(), error) {
 	exportMasterDataCommand := commands.NewExportMasterDataCommand(mySQLDumpClient, boxClient)
 	syncFinAnnouncementsCommand := commands.NewSyncFinAnnouncementsCommand(stockBrandInteractor)
 	syncFinStatementsCommand := commands.NewSyncFinStatementsCommand(stockBrandInteractor)
-	strategyRankingInteractor := usecase.NewStrategyRankingInteractor(stockBrandRepository, adjustedDailyPriceRepository, client)
-	backtestAllStocksCommand := commands.NewBacktestAllStocksCommand(strategyRankingInteractor)
 	syncFinStatementsAllStocksCommand := commands.NewSyncFinStatementsAllStocksCommand(stockBrandInteractor)
 	quizAnswerRepository := database.NewQuizAnswerRepositoryImpl(gormDB)
 	quizDailyUniverseRepository := database.NewQuizDailyUniverseRepositoryImpl(gormDB)
@@ -86,19 +84,11 @@ func InitializeCli(ctx context.Context) (*cli.Runner, func(), error) {
 	gradeQuizAnswersV1Command := commands.NewGradeQuizAnswersV1Command(gradeQuizAnswersInteractor)
 	createQuizDailyUniverseInteractor := usecase.NewCreateQuizDailyUniverseInteractor(adjustedDailyPriceRepository, quizDailyUniverseRepository, stockBrandRepository)
 	createQuizDailyUniverseV1Command := commands.NewCreateQuizDailyUniverseV1Command(createQuizDailyUniverseInteractor)
-	dailyStockPickRepository := database.NewDailyStockPickRepositoryImpl(gormDB)
-	evaluateDailyStockPicksInteractor := usecase.NewEvaluateDailyStockPicksInteractor(transaction, dailyStockPickRepository, adjustedDailyPriceRepository, appliedStockSplitsHistoryRepository, appliedStockConsolidationsHistoryRepository)
-	evaluateDailyStockPicksV1Command := commands.NewEvaluateDailyStockPicksV1Command(evaluateDailyStockPicksInteractor)
-	createDailyStockPicksInteractor := usecase.NewCreateDailyStockPicksInteractor(transaction, adjustedDailyPriceRepository, stockBrandRepository, dailyStockPickRepository, notificationHistoryRepository)
-	createDailyStockPicksV1Command := commands.NewCreateDailyStockPicksV1Command(createDailyStockPicksInteractor)
-	dailyAvoidStockRepository := database.NewDailyAvoidStockRepositoryImpl(gormDB)
-	createDailyAvoidStocksInteractor := usecase.NewCreateDailyAvoidStocksInteractor(transaction, adjustedDailyPriceRepository, stockBrandRepository, dailyAvoidStockRepository)
-	createDailyAvoidStocksV1Command := commands.NewCreateDailyAvoidStocksV1Command(createDailyAvoidStocksInteractor)
 	economicCalendarClient := driver.NewEconomicCalendarClient(httpRequest)
 	marketCalendarRepository := database.NewMarketCalendarRepositoryImpl(gormDB)
 	syncMarketCalendarInteractor := usecase.NewSyncMarketCalendarInteractor(transaction, stockAPIClient, economicCalendarClient, marketCalendarRepository)
 	syncMarketCalendarCommand := commands.NewSyncMarketCalendarCommand(syncMarketCalendarInteractor)
-	runner := cli.NewRunner(healthCheckCommand, updateStockBrandsV1Command, createHistoricalDailyStockPricesV1Command, createDailyStockPriceV1Command, rebuildAnalyzeDailyPricesV1Command, createNikkeiAndDjiHistoricalDataV1Command, adjustHistoricalDataForStockSplitCommand, adjustHistoricalDataForStockConsolidationCommand, exportYearlyDataCommand, exportMasterDataCommand, syncFinAnnouncementsCommand, syncFinStatementsCommand, backtestAllStocksCommand, syncFinStatementsAllStocksCommand, gradeQuizAnswersV1Command, createQuizDailyUniverseV1Command, evaluateDailyStockPicksV1Command, createDailyStockPicksV1Command, createDailyAvoidStocksV1Command, syncMarketCalendarCommand, indexInteractor, slackAPIClient)
+	runner := cli.NewRunner(healthCheckCommand, updateStockBrandsV1Command, createHistoricalDailyStockPricesV1Command, createDailyStockPriceV1Command, rebuildAnalyzeDailyPricesV1Command, createNikkeiAndDjiHistoricalDataV1Command, adjustHistoricalDataForStockSplitCommand, adjustHistoricalDataForStockConsolidationCommand, exportYearlyDataCommand, exportMasterDataCommand, syncFinAnnouncementsCommand, syncFinStatementsCommand, syncFinStatementsAllStocksCommand, gradeQuizAnswersV1Command, createQuizDailyUniverseV1Command, syncMarketCalendarCommand, indexInteractor, slackAPIClient)
 	return runner, func() {
 		cleanup()
 	}, nil
@@ -140,8 +130,6 @@ func InitializeApiServer(ctx context.Context) (*http.ServeMux, func(), error) {
 	finStatementRepository := database.NewFinStatementRepositoryImpl(gormDB)
 	stockBrandInteractor := usecase.NewStockBrandInteractor(transaction, stockBrandRepository, stockBrandsDailyPriceRepository, analyzeStockBrandPriceHistoryRepository, stockBrandsDailyPriceForAnalyzeRepository, finAnnouncementRepository, finStatementRepository, stockAPIClient, client)
 	stockBrandHandler := handler.NewStockBrandHandler(stockBrandInteractor, httpServer, logger)
-	analyzeStockBrandPriceHistoryHandler := handler.NewAnalyzeStockBrandPriceHistoryHandler(stockBrandInteractor, httpServer, logger)
-	multipleSignalStocksHandler := handler.NewMultipleSignalStocksHandler(stockBrandInteractor, httpServer, logger)
 	finAnnouncementHandler := handler.NewFinAnnouncementHandler(stockBrandInteractor, httpServer, logger)
 	finStatementHandler := handler.NewFinStatementHandler(stockBrandInteractor, httpServer, logger)
 	daytradeExecutionRepository := database.NewDaytradeExecutionRepositoryImpl(gormDB)
@@ -154,14 +142,10 @@ func InitializeApiServer(ctx context.Context) (*http.ServeMux, func(), error) {
 	returnAnalysisHandler := handler.NewReturnAnalysisHandler(returnAnalysisInteractor, httpServer, logger)
 	backtestInteractor := usecase.NewBacktestInteractor(adjustedDailyPriceRepository)
 	backtestHandler := handler.NewBacktestHandler(backtestInteractor, httpServer, logger)
-	strategyRankingInteractor := usecase.NewStrategyRankingInteractor(stockBrandRepository, adjustedDailyPriceRepository, client)
-	strategyRankingHandler := handler.NewStrategyRankingHandler(strategyRankingInteractor, httpServer, logger)
 	valuationInteractor := usecase.NewValuationInteractor(finStatementRepository, adjustedDailyPriceRepository)
 	valuationHandler := handler.NewValuationHandler(valuationInteractor, httpServer, logger)
 	technicalIndicatorsInteractor := usecase.NewTechnicalIndicatorsInteractor(adjustedDailyPriceRepository)
 	technicalIndicatorsHandler := handler.NewTechnicalIndicatorsHandler(technicalIndicatorsInteractor, httpServer, logger)
-	signalPerformanceInteractor := usecase.NewSignalPerformanceInteractor(analyzeStockBrandPriceHistoryRepository, adjustedDailyPriceRepository)
-	signalPerformanceHandler := handler.NewSignalPerformanceHandler(signalPerformanceInteractor, httpServer, logger)
 	sector33AverageDailyPriceRepository := database.NewSector33AverageDailyPriceRepositoryImpl(gormDB)
 	sector17AverageDailyPriceRepository := database.NewSector17AverageDailyPriceRepositoryImpl(gormDB)
 	sectorPerformanceInteractor := usecase.NewSectorPerformanceInteractor(sector33AverageDailyPriceRepository, sector17AverageDailyPriceRepository)
@@ -170,18 +154,12 @@ func InitializeApiServer(ctx context.Context) (*http.ServeMux, func(), error) {
 	quizAnswerRepository := database.NewQuizAnswerRepositoryImpl(gormDB)
 	quizInteractor := usecase.NewQuizInteractor(quizDailyUniverseRepository, quizAnswerRepository, adjustedDailyPriceRepository, stockBrandRepository)
 	quizHandler := handler.NewQuizHandler(quizInteractor, httpServer, logger)
-	dailyStockPickRepository := database.NewDailyStockPickRepositoryImpl(gormDB)
-	dailyStockPickInteractor := usecase.NewDailyStockPickInteractor(dailyStockPickRepository, stockBrandRepository)
-	dailyStockPickHandler := handler.NewDailyStockPickHandler(dailyStockPickInteractor, httpServer, logger)
-	dailyAvoidStockRepository := database.NewDailyAvoidStockRepositoryImpl(gormDB)
-	dailyAvoidStockInteractor := usecase.NewDailyAvoidStockInteractor(dailyAvoidStockRepository, stockBrandRepository)
-	dailyAvoidStockHandler := handler.NewDailyAvoidStockHandler(dailyAvoidStockInteractor, httpServer, logger)
 	notificationHistoryInteractor := usecase.NewNotificationHistoryInteractor(notificationHistoryRepository)
 	notificationHandler := handler.NewNotificationHandler(notificationHistoryInteractor, httpServer, logger)
 	marketCalendarRepository := database.NewMarketCalendarRepositoryImpl(gormDB)
 	marketCalendarInteractor := usecase.NewMarketCalendarInteractor(marketCalendarRepository)
 	marketCalendarHandler := handler.NewMarketCalendarHandler(marketCalendarInteractor, logger)
-	serveMux := router.NewRouter(stockPriceHandler, stockBrandHandler, analyzeStockBrandPriceHistoryHandler, multipleSignalStocksHandler, finAnnouncementHandler, finStatementHandler, daytradeHandler, returnAnalysisHandler, backtestHandler, strategyRankingHandler, valuationHandler, technicalIndicatorsHandler, signalPerformanceHandler, sectorPerformanceHandler, quizHandler, dailyStockPickHandler, dailyAvoidStockHandler, notificationHandler, marketCalendarHandler)
+	serveMux := router.NewRouter(stockPriceHandler, stockBrandHandler, finAnnouncementHandler, finStatementHandler, daytradeHandler, returnAnalysisHandler, backtestHandler, valuationHandler, technicalIndicatorsHandler, sectorPerformanceHandler, quizHandler, notificationHandler, marketCalendarHandler)
 	return serveMux, func() {
 		cleanup()
 	}, nil
@@ -216,15 +194,15 @@ func InitializeStockServiceServer(ctx context.Context) (*GrpcServerComponents, f
 
 // wire.go:
 
-var usecaseSet = wire.NewSet(usecase.NewStockBrandInteractor, usecase.NewIndexInteractor, usecase.NewStockBrandsDailyPriceInteractor, usecase.NewAdjustHistoricalDataForStockSplit, usecase.NewAdjustHistoricalDataForStockConsolidation, usecase.NewDaytradeInteractor, usecase.NewReturnAnalysisInteractor, usecase.NewBacktestInteractor, usecase.NewStrategyRankingInteractor, usecase.NewValuationInteractor, usecase.NewTechnicalIndicatorsInteractor, usecase.NewSignalPerformanceInteractor, usecase.NewSectorPerformanceInteractor, usecase.NewCreateQuizDailyUniverseInteractor, usecase.NewGradeQuizAnswersInteractor, usecase.NewQuizInteractor, usecase.NewCreateDailyStockPicksInteractor, usecase.NewEvaluateDailyStockPicksInteractor, usecase.NewDailyStockPickInteractor, usecase.NewCreateDailyAvoidStocksInteractor, usecase.NewDailyAvoidStockInteractor, usecase.NewNotificationHistoryInteractor, usecase.NewSyncMarketCalendarInteractor, usecase.NewMarketCalendarInteractor)
+var usecaseSet = wire.NewSet(usecase.NewStockBrandInteractor, usecase.NewIndexInteractor, usecase.NewStockBrandsDailyPriceInteractor, usecase.NewAdjustHistoricalDataForStockSplit, usecase.NewAdjustHistoricalDataForStockConsolidation, usecase.NewDaytradeInteractor, usecase.NewReturnAnalysisInteractor, usecase.NewBacktestInteractor, usecase.NewValuationInteractor, usecase.NewTechnicalIndicatorsInteractor, usecase.NewSectorPerformanceInteractor, usecase.NewCreateQuizDailyUniverseInteractor, usecase.NewGradeQuizAnswersInteractor, usecase.NewQuizInteractor, usecase.NewNotificationHistoryInteractor, usecase.NewSyncMarketCalendarInteractor, usecase.NewMarketCalendarInteractor)
 
 var driverSet = wire.NewSet(driver.NewGorm, driver.NewDBConn, driver.NewHTTPRequest, driver.NewHTTPServer, driver.NewSlackAPIClient, gateway.NewRecordingSlackAPIClient, driver.OpenRedis, driver.NewStockAPIClient, driver.NewEconomicCalendarClient, driver.NewMySQLDumpClient, driver.NewBoxAPIClient, driver.NewLogger)
 
-var cliSet = wire.NewSet(cli.NewRunner, commands.NewHealthCheckCommand, commands.NewUpdateStockBrandsV1Command, commands.NewCreateHistoricalDailyStockPricesV1Command, commands.NewRebuildAnalyzeDailyPricesV1Command, commands.NewCreateDailyStockPriceV1Command, commands.NewCreateNikkeiAndDjiHistoricalDataV1Command, commands.NewAdjustHistoricalDataForStockSplitCommand, commands.NewAdjustHistoricalDataForStockConsolidationCommand, commands.NewExportYearlyDataCommand, commands.NewExportMasterDataCommand, commands.NewSyncFinAnnouncementsCommand, commands.NewSyncFinStatementsCommand, commands.NewBacktestAllStocksCommand, commands.NewSyncFinStatementsAllStocksCommand, commands.NewGradeQuizAnswersV1Command, commands.NewCreateQuizDailyUniverseV1Command, commands.NewCreateDailyStockPicksV1Command, commands.NewEvaluateDailyStockPicksV1Command, commands.NewCreateDailyAvoidStocksV1Command, commands.NewSyncMarketCalendarCommand)
+var cliSet = wire.NewSet(cli.NewRunner, commands.NewHealthCheckCommand, commands.NewUpdateStockBrandsV1Command, commands.NewCreateHistoricalDailyStockPricesV1Command, commands.NewRebuildAnalyzeDailyPricesV1Command, commands.NewCreateDailyStockPriceV1Command, commands.NewCreateNikkeiAndDjiHistoricalDataV1Command, commands.NewAdjustHistoricalDataForStockSplitCommand, commands.NewAdjustHistoricalDataForStockConsolidationCommand, commands.NewExportYearlyDataCommand, commands.NewExportMasterDataCommand, commands.NewSyncFinAnnouncementsCommand, commands.NewSyncFinStatementsCommand, commands.NewSyncFinStatementsAllStocksCommand, commands.NewGradeQuizAnswersV1Command, commands.NewCreateQuizDailyUniverseV1Command, commands.NewSyncMarketCalendarCommand)
 
-var databaseSet = wire.NewSet(database.NewTransaction, database.NewStockBrandRepositoryImpl, database.NewNikkeiRepositoryImpl, database.NewDjiRepositoryImpl, database.NewTopixRepositoryImpl, database.NewStockBrandsDailyPriceRepositoryImpl, database.NewAnalyzeStockBrandPriceHistoryRepositoryImpl, database.NewStockBrandsDailyPriceForAnalyzeRepositoryImpl, database.NewAdjustedDailyPriceRepositoryImpl, database.NewHighVolumeStockBrandRepositoryImpl, database.NewAppliedStockSplitsHistoryRepositoryImpl, database.NewAppliedStockConsolidationsHistoryRepositoryImpl, database.NewFinAnnouncementRepositoryImpl, database.NewFinStatementRepositoryImpl, database.NewDaytradeExecutionRepositoryImpl, database.NewDaytradeTradeNoteRepositoryImpl, database.NewSector33AverageDailyPriceRepositoryImpl, database.NewSector17AverageDailyPriceRepositoryImpl, database.NewQuizDailyUniverseRepositoryImpl, database.NewQuizAnswerRepositoryImpl, database.NewDailyStockPickRepositoryImpl, database.NewDailyAvoidStockRepositoryImpl, database.NewNotificationHistoryRepositoryImpl, database.NewMarketCalendarRepositoryImpl)
+var databaseSet = wire.NewSet(database.NewTransaction, database.NewStockBrandRepositoryImpl, database.NewNikkeiRepositoryImpl, database.NewDjiRepositoryImpl, database.NewTopixRepositoryImpl, database.NewStockBrandsDailyPriceRepositoryImpl, database.NewAnalyzeStockBrandPriceHistoryRepositoryImpl, database.NewStockBrandsDailyPriceForAnalyzeRepositoryImpl, database.NewAdjustedDailyPriceRepositoryImpl, database.NewHighVolumeStockBrandRepositoryImpl, database.NewAppliedStockSplitsHistoryRepositoryImpl, database.NewAppliedStockConsolidationsHistoryRepositoryImpl, database.NewFinAnnouncementRepositoryImpl, database.NewFinStatementRepositoryImpl, database.NewDaytradeExecutionRepositoryImpl, database.NewDaytradeTradeNoteRepositoryImpl, database.NewSector33AverageDailyPriceRepositoryImpl, database.NewSector17AverageDailyPriceRepositoryImpl, database.NewQuizDailyUniverseRepositoryImpl, database.NewQuizAnswerRepositoryImpl, database.NewNotificationHistoryRepositoryImpl, database.NewMarketCalendarRepositoryImpl)
 
-var apiSet = wire.NewSet(handler.NewStockPriceHandler, handler.NewStockBrandHandler, handler.NewAnalyzeStockBrandPriceHistoryHandler, handler.NewMultipleSignalStocksHandler, handler.NewFinAnnouncementHandler, handler.NewFinStatementHandler, handler.NewDaytradeHandler, handler.NewReturnAnalysisHandler, handler.NewBacktestHandler, handler.NewStrategyRankingHandler, handler.NewValuationHandler, handler.NewTechnicalIndicatorsHandler, handler.NewSignalPerformanceHandler, handler.NewSectorPerformanceHandler, handler.NewQuizHandler, handler.NewDailyStockPickHandler, handler.NewDailyAvoidStockHandler, handler.NewNotificationHandler, handler.NewMarketCalendarHandler, router.NewRouter)
+var apiSet = wire.NewSet(handler.NewStockPriceHandler, handler.NewStockBrandHandler, handler.NewFinAnnouncementHandler, handler.NewFinStatementHandler, handler.NewDaytradeHandler, handler.NewReturnAnalysisHandler, handler.NewBacktestHandler, handler.NewValuationHandler, handler.NewTechnicalIndicatorsHandler, handler.NewSectorPerformanceHandler, handler.NewQuizHandler, handler.NewNotificationHandler, handler.NewMarketCalendarHandler, router.NewRouter)
 
 var grpcSet = wire.NewSet(server.NewStockServiceServer, usecase.NewGetHighVolumeStockBrandsUseCase, wire.Struct(new(GrpcServerComponents), "*"))
 

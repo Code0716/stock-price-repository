@@ -36,13 +36,9 @@ func NewRunner(
 	exportMasterDataCommand *commands.ExportMasterDataCommand,
 	syncFinAnnouncementsCommand *commands.SyncFinAnnouncementsCommand,
 	syncFinStatementsCommand *commands.SyncFinStatementsCommand,
-	backtestAllStocksCommand *commands.BacktestAllStocksCommand,
 	syncFinStatementsAllStocksCommand *commands.SyncFinStatementsAllStocksCommand,
 	gradeQuizAnswersV1Command *commands.GradeQuizAnswersV1Command,
 	createQuizDailyUniverseV1Command *commands.CreateQuizDailyUniverseV1Command,
-	evaluateDailyStockPicksV1Command *commands.EvaluateDailyStockPicksV1Command,
-	createDailyStockPicksV1Command *commands.CreateDailyStockPicksV1Command,
-	createDailyAvoidStocksV1Command *commands.CreateDailyAvoidStocksV1Command,
 	syncMarketCalendarCommand *commands.SyncMarketCalendarCommand,
 	indexInteractor usecase.IndexInteractor,
 	slackAPIClient gateway.SlackAPIClient,
@@ -61,18 +57,10 @@ func NewRunner(
 			exportMasterDataCommand.Command(),
 			syncFinAnnouncementsCommand.Command(),
 			syncFinStatementsCommand.Command(),
-			backtestAllStocksCommand.Command(),
 			syncFinStatementsAllStocksCommand.Command(),
 			// grade_quiz_answers_v1 は create_daily_stock_price_v1 の後に実行すること（翌営業日終値の確定が前提）。
 			gradeQuizAnswersV1Command.Command(),
 			createQuizDailyUniverseV1Command.Command(),
-			// evaluate_daily_stock_picks_v1 は create_daily_stock_price_v1 の後に実行すること。
-			evaluateDailyStockPicksV1Command.Command(),
-			// create_daily_stock_picks_v1 はアーカイブ済み（定期実行しない。経緯は readme 参照）。
-			createDailyStockPicksV1Command.Command(),
-			// create_daily_avoid_stocks_v1 も create_daily_stock_price_v1 の後に実行すること（当日引け値の確定が前提）。
-			// 買い候補とは独立のバッチで、順序依存も相互依存も無い。
-			createDailyAvoidStocksV1Command.Command(),
 			// sync_market_calendar は他のバッチと独立（外部サイト取得のみ）。実行順の依存は無い。
 			syncMarketCalendarCommand.Command(),
 		},

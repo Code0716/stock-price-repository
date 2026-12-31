@@ -9,21 +9,15 @@ import (
 func NewRouter(
 	stockPriceHandler *handler.StockPriceHandler,
 	stockBrandHandler *handler.StockBrandHandler,
-	analyzeStockBrandPriceHistoryHandler *handler.AnalyzeStockBrandPriceHistoryHandler,
-	multipleSignalStocksHandler *handler.MultipleSignalStocksHandler,
 	finAnnouncementHandler *handler.FinAnnouncementHandler,
 	finStatementHandler *handler.FinStatementHandler,
 	daytradeHandler *handler.DaytradeHandler,
 	returnAnalysisHandler *handler.ReturnAnalysisHandler,
 	backtestHandler *handler.BacktestHandler,
-	strategyRankingHandler *handler.StrategyRankingHandler,
 	valuationHandler *handler.ValuationHandler,
 	technicalIndicatorsHandler *handler.TechnicalIndicatorsHandler,
-	signalPerformanceHandler *handler.SignalPerformanceHandler,
 	sectorPerformanceHandler *handler.SectorPerformanceHandler,
 	quizHandler *handler.QuizHandler,
-	dailyStockPickHandler *handler.DailyStockPickHandler,
-	dailyAvoidStockHandler *handler.DailyAvoidStockHandler,
 	notificationHandler *handler.NotificationHandler,
 	marketCalendarHandler *handler.MarketCalendarHandler,
 ) *http.ServeMux {
@@ -38,10 +32,6 @@ func NewRouter(
 	if backtestHandler != nil {
 		mux.HandleFunc("/backtest", backtestHandler.GetBacktest)
 	}
-	if strategyRankingHandler != nil {
-		mux.HandleFunc("/strategy-ranking", strategyRankingHandler.GetStrategyRanking)
-		mux.HandleFunc("/strategy-ranking-stocks", strategyRankingHandler.GetStrategyRankingStocks)
-	}
 	if valuationHandler != nil {
 		mux.HandleFunc("/valuation", valuationHandler.GetValuation)
 	}
@@ -51,21 +41,12 @@ func NewRouter(
 	if stockBrandHandler != nil {
 		mux.HandleFunc("/stock-brands", stockBrandHandler.GetStockBrands)
 	}
-	if analyzeStockBrandPriceHistoryHandler != nil {
-		mux.HandleFunc("/analyze-stock-brand-price-histories", analyzeStockBrandPriceHistoryHandler.GetAnalyzeStockBrandPriceHistories)
-	}
-	if multipleSignalStocksHandler != nil {
-		mux.HandleFunc("/multiple-signal-stocks", multipleSignalStocksHandler.GetMultipleSignalStocks)
-	}
 	if finAnnouncementHandler != nil {
 		mux.HandleFunc("/fin-announcements", finAnnouncementHandler.GetFinAnnouncements)
 		mux.HandleFunc("/fin-announcements/next", finAnnouncementHandler.GetNextFinAnnouncement)
 	}
 	if finStatementHandler != nil {
 		mux.HandleFunc("/fin-statements", finStatementHandler.GetFinStatements)
-	}
-	if signalPerformanceHandler != nil {
-		mux.HandleFunc("/signal-performance", signalPerformanceHandler.GetSignalPerformance)
 	}
 	if sectorPerformanceHandler != nil {
 		mux.HandleFunc("/sector-performance", sectorPerformanceHandler.GetSectorPerformance)
@@ -75,8 +56,6 @@ func NewRouter(
 	}
 	registerQuizRoutes(mux, quizHandler)
 	registerDaytradeRoutes(mux, daytradeHandler)
-	registerDailyStockPickRoutes(mux, dailyStockPickHandler)
-	registerDailyAvoidStockRoutes(mux, dailyAvoidStockHandler)
 	registerMarketCalendarRoutes(mux, marketCalendarHandler)
 	return mux
 }
@@ -86,23 +65,6 @@ func registerMarketCalendarRoutes(mux *http.ServeMux, marketCalendarHandler *han
 		return
 	}
 	mux.HandleFunc("/market/calendar", marketCalendarHandler.GetMarketCalendar)
-}
-
-func registerDailyStockPickRoutes(mux *http.ServeMux, dailyStockPickHandler *handler.DailyStockPickHandler) {
-	if dailyStockPickHandler == nil {
-		return
-	}
-	mux.HandleFunc("/daily-stock-picks", dailyStockPickHandler.GetDailyStockPicks)
-	mux.HandleFunc("/daily-stock-picks/dates", dailyStockPickHandler.GetDailyStockPickDates)
-	mux.HandleFunc("/daily-stock-picks/stats", dailyStockPickHandler.GetDailyStockPickStats)
-}
-
-func registerDailyAvoidStockRoutes(mux *http.ServeMux, dailyAvoidStockHandler *handler.DailyAvoidStockHandler) {
-	if dailyAvoidStockHandler == nil {
-		return
-	}
-	mux.HandleFunc("/daily-avoid-stocks", dailyAvoidStockHandler.GetDailyAvoidStocks)
-	mux.HandleFunc("/daily-avoid-stocks/dates", dailyAvoidStockHandler.GetDailyAvoidStockDates)
 }
 
 func registerQuizRoutes(mux *http.ServeMux, quizHandler *handler.QuizHandler) {

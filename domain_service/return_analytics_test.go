@@ -3,7 +3,6 @@ package domain_service
 import (
 	"testing"
 
-	"github.com/Code0716/stock-price-repository/models"
 	"github.com/shopspring/decimal"
 	"github.com/stretchr/testify/assert"
 )
@@ -19,18 +18,6 @@ func decs(fs ...float64) []decimal.Decimal {
 func f64(d decimal.Decimal) float64 {
 	v, _ := d.Float64()
 	return v
-}
-
-func TestExtractAdjClosePrices(t *testing.T) {
-	prices := []*models.StockBrandDailyPrice{
-		{Adjclose: decimal.NewFromFloat(100)},
-		{Adjclose: decimal.NewFromFloat(110)},
-	}
-	got := ExtractAdjClosePrices(prices)
-	assert.Len(t, got, 2)
-	assert.InDelta(t, 100, f64(got[0]), 1e-9)
-	assert.InDelta(t, 110, f64(got[1]), 1e-9)
-	assert.Empty(t, ExtractAdjClosePrices(nil))
 }
 
 func TestDailyReturns(t *testing.T) {

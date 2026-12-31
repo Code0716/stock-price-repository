@@ -132,13 +132,11 @@ chmod +x shell_scripts/every.sh   # 初回のみ
 2. `create_daily_stock_price_v1` — 今日の日足取得（銘柄マスタに依存。最重要）
 3. `grade_quiz_answers_v1` — クイズ回答の採点（日足に依存。出題作成より先に実行し、当日分の採点を早く確定させる）
 4. `create_quiz_daily_universe_v1` — 当日のクイズ出題ユニバース作成（日足に依存）
-5. `evaluate_daily_stock_picks_v1` — 買い候補（アーカイブ済み）の未確定分の答え合わせ（日足に依存。未確定分がなくなれば外せる）
-6. `create_nikkei_and_dji_historical_data_v1` — 日経平均・NYダウの日足取得（独立）
-7. `sync_fin_announcements` — 決算発表予定の取得（独立）
-8. `create_daily_avoid_stocks_v1` — 避けるべき銘柄（高ボラ銘柄）の判定（日足に依存。他コマンドとの依存順序はなし）
-9. `sync_market_calendar` — 取引カレンダーと市場イベント（SQ・日銀・FOMC・米CPI・米雇用統計）の取得（独立。外部サイト取得のみ）
+5. `create_nikkei_and_dji_historical_data_v1` — 日経平均・NYダウの日足取得（独立）
+6. `sync_fin_announcements` — 決算発表予定の取得（独立）
+7. `sync_market_calendar` — 取引カレンダーと市場イベント（SQ・日銀・FOMC・米CPI・米雇用統計）の取得（独立。外部サイト取得のみ）
 
-途中のコマンドが失敗しても後続は継続し、最後に失敗コマンドを集計して exit 1 を返します。各コマンドの成否は Slack に通知されます。バックテスト（`backtest_all_stocks_v1`）は `shell_scripts/backtest.sh` に分離しています。
+途中のコマンドが失敗しても後続は継続し、最後に失敗コマンドを集計して exit 1 を返します。各コマンドの成否は Slack に通知されます。
 
 > **Note**: クイズの採点・出題はこのバッチでのみ行われます（API サーバーは行いません）。バッチが実行されないと、クイズの結果確定も新規出題もされません。
 
@@ -234,55 +232,6 @@ make cli command=create_quiz_daily_universe_v1
 ```bash
 make cli command=grade_quiz_answers_v1
 ```
-
-### 翌営業日の買い候補スクリーニング＋Slack通知（アーカイブ済み）
-
-> **アーカイブ済み（2026-12-30）: 定期実行しないでください。** 開発用DB（約5年分）の検証で、現行の選定は対象銘柄の平均を下回り、価格・決算を使う代替案にも市場平均を上回る根拠がありませんでした。過去の実績（`daily_stock_pick`）と参照用の API は残しています。答え合わせは未確定分がなくなるまで実行します。
-
-最新営業日の引け値で、既存4戦略（MACD強気・ボリンジャーブレイク・三角持ち合いブレイク・移動平均5/25/75上抜け）のいずれかが点灯した主要市場銘柄を対象に、点灯戦略数・出来高急増度・ADX・ATR・流動性・RSI を合成した複合スコア（0〜100）で順位付けし、上位N件（既定25件）を Slack（`gateway.SlackChannelNameExchangeStockInfo`）へ通知します。結果は `daily_stock_pick` テーブルに保存し、後日の答え合わせ（下記）に使います。
-
-以下は手動で使う場合の説明です。当日終値の取得後が前提で、当日分が作成済み・全件通知済みの場合は何もしません（冪等）。
-
-```bash
-make cli command=create_daily_stock_picks_v1
-
-# フラグ例
-make cli command="create_daily_stock_picks_v1 --top-n=25 --max-per-sector=4 --concurrency=0 --force"
-```
-
-- `--top-n`: 通知する銘柄数（既定 25）
-- `--max-per-sector`: 同一33業種からの最大採用数、0で無制限（既定 4）
-- `--concurrency`: ワーカー数、0でCPUコア数（既定 0）
-- `--force`: 当日分が既にあっても作り直して再通知する
-
-### 買い候補の答え合わせ
-
-`create_daily_stock_picks_v1` で保存した推奨のうち未確定のものについて、1/3/5営業日後リターンと勝敗（win/lose/draw/void）を確定させます。`create_daily_stock_price_v1` の後に実行してください。買い候補はアーカイブ済みのため、未確定分がなくなれば定期実行から外せます。
-
-```bash
-make cli command=evaluate_daily_stock_picks_v1
-```
-
-### 避けるべき銘柄（高ボラ銘柄）スクリーニング
-
-流動性ユニバース（平均売買代金1億円/日以上）の中で、直近12ヶ月の実現ボラティリティ（年率換算）が上位パーセンタイルに入る銘柄を「避けるべき銘柄」として判定します。実データ分析（`domain_service/daily_avoid_stock_screening.go` 参照）で、この群は過去7年中6年マイナス・累積-40.5%という頑健な下振れ傾向が確認されています。買い候補（`daily_stock_pick`）の否定ではなく、大きく負けやすい銘柄を避けるための独立したネガティブスクリーニングであり、Slack通知（`notification_history`）とは別に `daily_avoid_stock` テーブルへ保存されます。
-
-上位20%（`severity=elevated`）のうち、さらに上位10%以内は `severity=high` として区別されます。
-
-```bash
-make cli command=create_daily_avoid_stocks_v1
-
-# フラグ例（特定の過去日1日分）
-make cli command="create_daily_avoid_stocks_v1 --date=2026-08-01 --concurrency=0 --force"
-
-# フラグ例（直近60営業日を一括バックフィル。銘柄ごとの価格取得を1回に抑えるため --date を60回叩くより大幅に速い）
-make cli command="create_daily_avoid_stocks_v1 --days=60"
-```
-
-- `--date`: 判定基準日 (YYYY-MM-DD)。省略時は最新営業日。`--days` とは併用不可
-- `--days`: 直近N営業日をまとめてバックフィルする。`--date` とは併用不可。銘柄ごとの価格系列をバックフィル全体で1回だけ取得し、対象日ごとに該当ウィンドウをスライスして評価するため、`--date` をN回実行するより大幅に高速（DB読み出し量が O(対象日数×銘柄数) から O(銘柄数) に減る）
-- `--concurrency`: ワーカー数、0でCPUコア数（既定 0）
-- `--force`: 当日分（`--days` 指定時は各対象日）が既にあっても作り直す
 
 ### データエクスポート
 
@@ -776,77 +725,6 @@ curl "http://localhost:8080/quiz/results?date=2026-07-03"
 
 ```bash
 curl "http://localhost:8080/quiz/stats"
-```
-
-#### 買い候補取得
-
-※ 買い候補はアーカイブ済みで新規データは増えません。`date` 省略時に返る最新日は過去のものです。
-
-指定日（`create_daily_stock_picks_v1` の選定基準日）の推奨銘柄一覧とサマリを取得します。`date` を省略すると最新の選定日にフォールバックします。該当日にデータが無い場合も 200 を返し、`pickDate` が `null`・`items` が空配列になります。
-
-- **URL**: `/daily-stock-picks`
-- **Method**: `GET`
-- **Query Parameters**:
-  - `date` (任意): 選定基準日 (YYYY-MM-DD)。省略時は最新の選定日
-
-```bash
-curl "http://localhost:8080/daily-stock-picks"
-curl "http://localhost:8080/daily-stock-picks?date=2026-07-24"
-```
-
-#### 買い候補の選定日一覧取得
-
-日付セレクタ用に、推奨が存在する選定日を新しい順で取得します。
-
-- **URL**: `/daily-stock-picks/dates`
-- **Method**: `GET`
-- **Query Parameters**:
-  - `limit` (任意): 取得件数（既定 90、上限 400）
-
-```bash
-curl "http://localhost:8080/daily-stock-picks/dates?limit=30"
-```
-
-#### 買い候補の累計成績取得
-
-勝率・平均リターンの合計、日次推移、スコア帯別（10点刻み）の的中率を取得します。スコア定義の異なる推奨を混ぜて集計しないよう、`score_version` で常に絞り込みます（省略時は現行バージョン）。
-
-- **URL**: `/daily-stock-picks/stats`
-- **Method**: `GET`
-- **Query Parameters**:
-  - `from` / `to` (任意): 集計期間 (YYYY-MM-DD)
-  - `score_version` (任意): スコア定義バージョン。省略時は現行バージョン（`v1`）
-
-```bash
-curl "http://localhost:8080/daily-stock-picks/stats"
-curl "http://localhost:8080/daily-stock-picks/stats?from=2026-07-01&to=2026-07-31"
-```
-
-#### 避けるべき銘柄取得
-
-指定日（`create_daily_avoid_stocks_v1` の判定基準日）の該当銘柄一覧とサマリ（ユニバース銘柄数・該当数・閾値ボラ等）を取得します。`date` を省略すると最新の判定日にフォールバックします。該当日にデータが無い場合も 200 を返し、`items` が空配列になります。
-
-- **URL**: `/daily-avoid-stocks`
-- **Method**: `GET`
-- **Query Parameters**:
-  - `date` (任意): 判定基準日 (YYYY-MM-DD)。省略時は最新の判定日
-
-```bash
-curl "http://localhost:8080/daily-avoid-stocks"
-curl "http://localhost:8080/daily-avoid-stocks?date=2026-07-24"
-```
-
-#### 避けるべき銘柄の判定日一覧取得
-
-日付セレクタ用に、判定結果が存在する基準日を新しい順で取得します。
-
-- **URL**: `/daily-avoid-stocks/dates`
-- **Method**: `GET`
-- **Query Parameters**:
-  - `limit` (任意): 取得件数（既定 90、上限 400）
-
-```bash
-curl "http://localhost:8080/daily-avoid-stocks/dates?limit=30"
 ```
 
 #### 市場カレンダー取得

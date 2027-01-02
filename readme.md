@@ -130,11 +130,12 @@ chmod +x shell_scripts/every.sh   # 初回のみ
 
 1. `update_stock_brands_v1` — 銘柄マスタ更新（新規上場・上場廃止を反映）
 2. `create_daily_stock_price_v1` — 今日の日足取得（銘柄マスタに依存。最重要）
-3. `grade_quiz_answers_v1` — クイズ回答の採点（日足に依存。出題作成より先に実行し、当日分の採点を早く確定させる）
-4. `create_quiz_daily_universe_v1` — 当日のクイズ出題ユニバース作成（日足に依存）
-5. `create_nikkei_and_dji_historical_data_v1` — 日経平均・NYダウの日足取得（独立）
-6. `sync_fin_announcements` — 決算発表予定の取得（独立）
-7. `sync_market_calendar` — 取引カレンダーと市場イベント（SQ・日銀・FOMC・米CPI・米雇用統計）の取得（独立。外部サイト取得のみ）
+3. `create_technical_signals_v1` — テクニカルシグナルの判定・保存（日足に依存。日足取得の直後）
+4. `grade_quiz_answers_v1` — クイズ回答の採点（日足に依存。出題作成より先に実行し、当日分の採点を早く確定させる）
+5. `create_quiz_daily_universe_v1` — 当日のクイズ出題ユニバース作成（日足に依存）
+6. `create_nikkei_and_dji_historical_data_v1` — 日経平均・NYダウの日足取得（独立）
+7. `sync_fin_announcements` — 決算発表予定の取得（独立）
+8. `sync_market_calendar` — 取引カレンダーと市場イベント（SQ・日銀・FOMC・米CPI・米雇用統計）の取得（他コマンドに依存しない。外部サイト取得のみ）。`create_technical_signals_v1` が取引カレンダーを使うため、新しい環境では先に一度実行する
 
 途中のコマンドが失敗しても後続は継続し、最後に失敗コマンドを集計して exit 1 を返します。各コマンドの成否は Slack に通知されます。
 
@@ -207,6 +208,17 @@ make cli command=sync_fin_announcements
 ```bash
 make cli command=sync_market_calendar
 make cli command="sync_market_calendar --manual=path/to/manual.yaml"
+```
+
+### テクニカルシグナルの作成
+
+直近営業日の終値で新たに成立したシグナル（前営業日は不成立）を、主要市場の全銘柄について判定して `technical_signal` に保存します。表示専用で、スコアや順位は付けません。`create_daily_stock_price_v1` の後に実行します。同じ基準日の再実行は洗い替えになり、過去の基準日の行は残ります。日足の直近2日が取引カレンダー（`sync_market_calendar`）の直近2営業日と一致しない場合は、保存せずにエラーにします。
+
+- 種類: SMA5/25・SMA25/75 のクロス、MACD(12,26,9) のクロス、RSI14 の30上抜け・70下抜け、ボリンジャー20日±2σ の終値での抜け、ストキャス(14,3) の20以下・80以上での %K/%D クロス、一目の三役好転・三役逆転
+- 取得は `GET /technical-signals`（最新営業日のみ。当日分は15:30以降が対象で、未作成なら `updated: false`）
+
+```bash
+make cli command=create_technical_signals_v1
 ```
 
 ### 財務情報の同期
@@ -725,6 +737,18 @@ curl "http://localhost:8080/quiz/results?date=2026-07-03"
 
 ```bash
 curl "http://localhost:8080/quiz/stats"
+```
+
+#### テクニカルシグナル一覧取得
+
+- **URL**: `/technical-signals`
+- **Method**: GET（パラメータなし）
+
+最新営業日のシグナルを銘柄ごとにまとめ、20日平均売買代金の降順で返します。`changeRate` は比率（0.0123 = 1.23%）、`side` は `buy` / `sell` です。
+
+```bash
+curl "http://localhost:8080/technical-signals"
+# => {"asOfDate":"2026-12-30","updated":false,"stocks":[]}
 ```
 
 #### 市場カレンダー取得

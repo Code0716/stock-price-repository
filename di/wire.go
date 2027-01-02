@@ -38,6 +38,8 @@ var usecaseSet = wire.NewSet(
 	usecase.NewNotificationHistoryInteractor,
 	usecase.NewSyncMarketCalendarInteractor,
 	usecase.NewMarketCalendarInteractor,
+	usecase.NewCreateTechnicalSignalsInteractor,
+	usecase.NewTechnicalSignalsInteractor,
 )
 
 var driverSet = wire.NewSet(
@@ -73,6 +75,7 @@ var cliSet = wire.NewSet(
 	commands.NewGradeQuizAnswersV1Command,
 	commands.NewCreateQuizDailyUniverseV1Command,
 	commands.NewSyncMarketCalendarCommand,
+	commands.NewCreateTechnicalSignalsV1Command,
 )
 
 var databaseSet = wire.NewSet(
@@ -98,6 +101,7 @@ var databaseSet = wire.NewSet(
 	database.NewQuizAnswerRepositoryImpl,
 	database.NewNotificationHistoryRepositoryImpl,
 	database.NewMarketCalendarRepositoryImpl,
+	database.NewTechnicalSignalRepositoryImpl,
 )
 
 func InitializeCli(ctx context.Context) (*cli.Runner, func(), error) {
@@ -124,6 +128,7 @@ var apiSet = wire.NewSet(
 	handler.NewQuizHandler,
 	handler.NewNotificationHandler,
 	handler.NewMarketCalendarHandler,
+	handler.NewTechnicalSignalsHandler,
 	router.NewRouter,
 )
 

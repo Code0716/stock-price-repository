@@ -24,6 +24,7 @@ type TestRunnerOptions struct {
 	GradeQuizAnswersV1Command                        *commands.GradeQuizAnswersV1Command
 	CreateQuizDailyUniverseV1Command                 *commands.CreateQuizDailyUniverseV1Command
 	SyncMarketCalendarCommand                        *commands.SyncMarketCalendarCommand
+	CreateTechnicalSignalsV1Command                  *commands.CreateTechnicalSignalsV1Command
 	IndexInteractor                                  usecase.IndexInteractor
 	SlackAPIClient                                   gateway.SlackAPIClient
 	MySQLDumpClient                                  gateway.MySQLDumpClient
@@ -89,6 +90,7 @@ func NewTestRunner(opts TestRunnerOptions) *cli.Runner {
 		opts.GradeQuizAnswersV1Command,
 		opts.CreateQuizDailyUniverseV1Command,
 		opts.SyncMarketCalendarCommand,
+		opts.CreateTechnicalSignalsV1Command,
 		opts.IndexInteractor,
 		opts.SlackAPIClient,
 	)
@@ -103,5 +105,8 @@ func applyQuizCommandDefaults(opts *TestRunnerOptions) {
 	}
 	if opts.SyncMarketCalendarCommand == nil {
 		opts.SyncMarketCalendarCommand = commands.NewSyncMarketCalendarCommand(nil)
+	}
+	if opts.CreateTechnicalSignalsV1Command == nil {
+		opts.CreateTechnicalSignalsV1Command = commands.NewCreateTechnicalSignalsV1Command(nil)
 	}
 }

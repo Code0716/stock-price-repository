@@ -20,6 +20,7 @@ func NewRouter(
 	quizHandler *handler.QuizHandler,
 	notificationHandler *handler.NotificationHandler,
 	marketCalendarHandler *handler.MarketCalendarHandler,
+	technicalSignalsHandler *handler.TechnicalSignalsHandler,
 ) *http.ServeMux {
 	mux := http.NewServeMux()
 	if stockPriceHandler != nil {
@@ -57,6 +58,9 @@ func NewRouter(
 	registerQuizRoutes(mux, quizHandler)
 	registerDaytradeRoutes(mux, daytradeHandler)
 	registerMarketCalendarRoutes(mux, marketCalendarHandler)
+	if technicalSignalsHandler != nil {
+		mux.HandleFunc("/technical-signals", technicalSignalsHandler.GetTechnicalSignals)
+	}
 	return mux
 }
 

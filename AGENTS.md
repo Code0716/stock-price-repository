@@ -1,5 +1,9 @@
 # Repository Guidelines
 
+## 手法の提案
+
+新しい手法を提案する前に `docs/graveyard.md` を確認し、手法を不採用にしたら追記します。
+
 ## プロジェクト構成とモジュール
 
 このリポジトリは、株価データを収集・提供する Go 製の Clean Architecture サービスです。ユースケースは `usecase/`、モデルは `models/`、リポジトリインターフェースは `repositories/`、外部接続や永続化の実装は `infrastructure/`（`database`、`gateway`、`cli`）に配置します。起動点は `entrypoint/api`、`entrypoint/grpc`、`entrypoint/cli` です。DI は `di/`、GORM 生成コードは `infrastructure/database/gen_query/`、protobuf 生成物は `pb/`、モックは `mock/` にあります。DB マイグレーションは `db-migrations/` サブモジュールで管理します。E2E テストは `test/e2e`、通常の単体テストは各パッケージ横の `*_test.go` に置きます。

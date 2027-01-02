@@ -40,6 +40,7 @@ var (
 	StockBrand                        *stockBrand
 	StockBrandsDailyPrice             *stockBrandsDailyPrice
 	StockBrandsDailyPriceForAnalyze   *stockBrandsDailyPriceForAnalyze
+	TechnicalSignal                   *technicalSignal
 	TopixDailyPrice                   *topixDailyPrice
 )
 
@@ -68,6 +69,7 @@ func SetDefault(db *gorm.DB, opts ...gen.DOOption) {
 	StockBrand = &Q.StockBrand
 	StockBrandsDailyPrice = &Q.StockBrandsDailyPrice
 	StockBrandsDailyPriceForAnalyze = &Q.StockBrandsDailyPriceForAnalyze
+	TechnicalSignal = &Q.TechnicalSignal
 	TopixDailyPrice = &Q.TopixDailyPrice
 }
 
@@ -97,6 +99,7 @@ func Use(db *gorm.DB, opts ...gen.DOOption) *Query {
 		StockBrand:                        newStockBrand(db, opts...),
 		StockBrandsDailyPrice:             newStockBrandsDailyPrice(db, opts...),
 		StockBrandsDailyPriceForAnalyze:   newStockBrandsDailyPriceForAnalyze(db, opts...),
+		TechnicalSignal:                   newTechnicalSignal(db, opts...),
 		TopixDailyPrice:                   newTopixDailyPrice(db, opts...),
 	}
 }
@@ -127,6 +130,7 @@ type Query struct {
 	StockBrand                        stockBrand
 	StockBrandsDailyPrice             stockBrandsDailyPrice
 	StockBrandsDailyPriceForAnalyze   stockBrandsDailyPriceForAnalyze
+	TechnicalSignal                   technicalSignal
 	TopixDailyPrice                   topixDailyPrice
 }
 
@@ -160,6 +164,7 @@ func (q *Query) clone(db *gorm.DB) *Query {
 		StockBrand:                        q.StockBrand.clone(db),
 		StockBrandsDailyPrice:             q.StockBrandsDailyPrice.clone(db),
 		StockBrandsDailyPriceForAnalyze:   q.StockBrandsDailyPriceForAnalyze.clone(db),
+		TechnicalSignal:                   q.TechnicalSignal.clone(db),
 		TopixDailyPrice:                   q.TopixDailyPrice.clone(db),
 	}
 }
@@ -198,6 +203,7 @@ func (q *Query) ReplaceDB(db *gorm.DB) *Query {
 		StockBrand:                        q.StockBrand.replaceDB(db),
 		StockBrandsDailyPrice:             q.StockBrandsDailyPrice.replaceDB(db),
 		StockBrandsDailyPriceForAnalyze:   q.StockBrandsDailyPriceForAnalyze.replaceDB(db),
+		TechnicalSignal:                   q.TechnicalSignal.replaceDB(db),
 		TopixDailyPrice:                   q.TopixDailyPrice.replaceDB(db),
 	}
 }
@@ -226,6 +232,7 @@ type queryCtx struct {
 	StockBrand                        IStockBrandDo
 	StockBrandsDailyPrice             IStockBrandsDailyPriceDo
 	StockBrandsDailyPriceForAnalyze   IStockBrandsDailyPriceForAnalyzeDo
+	TechnicalSignal                   ITechnicalSignalDo
 	TopixDailyPrice                   ITopixDailyPriceDo
 }
 
@@ -254,6 +261,7 @@ func (q *Query) WithContext(ctx context.Context) *queryCtx {
 		StockBrand:                        q.StockBrand.WithContext(ctx),
 		StockBrandsDailyPrice:             q.StockBrandsDailyPrice.WithContext(ctx),
 		StockBrandsDailyPriceForAnalyze:   q.StockBrandsDailyPriceForAnalyze.WithContext(ctx),
+		TechnicalSignal:                   q.TechnicalSignal.WithContext(ctx),
 		TopixDailyPrice:                   q.TopixDailyPrice.WithContext(ctx),
 	}
 }

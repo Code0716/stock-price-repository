@@ -40,6 +40,7 @@ func NewRunner(
 	gradeQuizAnswersV1Command *commands.GradeQuizAnswersV1Command,
 	createQuizDailyUniverseV1Command *commands.CreateQuizDailyUniverseV1Command,
 	syncMarketCalendarCommand *commands.SyncMarketCalendarCommand,
+	createTechnicalSignalsV1Command *commands.CreateTechnicalSignalsV1Command,
 	indexInteractor usecase.IndexInteractor,
 	slackAPIClient gateway.SlackAPIClient,
 ) *Runner {
@@ -61,8 +62,11 @@ func NewRunner(
 			// grade_quiz_answers_v1 は create_daily_stock_price_v1 の後に実行すること（翌営業日終値の確定が前提）。
 			gradeQuizAnswersV1Command.Command(),
 			createQuizDailyUniverseV1Command.Command(),
-			// sync_market_calendar は他のバッチと独立（外部サイト取得のみ）。実行順の依存は無い。
+			// sync_market_calendar は他のバッチに依存しない（外部サイト取得のみ）。
+			// ただし create_technical_signals_v1 は取引カレンダーを使うため、新しい環境では先に一度実行する。
 			syncMarketCalendarCommand.Command(),
+			// create_technical_signals_v1 は create_daily_stock_price_v1 の後に実行すること（当日の日足が前提）。
+			createTechnicalSignalsV1Command.Command(),
 		},
 		indexInteractor: indexInteractor,
 		slackAPIClient:  slackAPIClient,

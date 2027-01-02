@@ -109,6 +109,7 @@ func TestE2E_MarketCalendar(t *testing.T) {
 		nil,
 		nil,
 		handler.NewMarketCalendarHandler(usecase.NewMarketCalendarInteractor(repo), zap.NewNop()),
+		nil,
 	)
 	ts := httptest.NewServer(mux)
 	defer ts.Close()
